@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>下载《墨鹈独行录》单文件 HTML</title>
+<style>
+  body {
+    margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    background: #ECEAE1; color: #121210;
+    font-family: "STKaiti", "KaiTi", "Noto Serif CJK SC", serif; padding: 20px;
+  }
+  .card {
+    max-width: 420px; width: 100%; background: #F6F3EA;
+    border-top: 5px solid #262624; border-bottom: 5px solid #262624;
+    border-left: 1px solid rgba(74,74,70,0.3); border-right: 1px solid rgba(74,74,70,0.3);
+    padding: 28px 24px; text-align: center; box-shadow: 0 12px 36px rgba(0,0,0,0.12);
+  }
+  h1 { font-size: 24px; letter-spacing: 0.14em; margin: 0 0 10px; }
+  p { font-size: 14px; color: #4A4A46; line-height: 1.6; margin: 0 0 22px; }
+  .btn {
+    display: block; width: 100%; box-sizing: border-box; padding: 13px 16px; margin-bottom: 12px;
+    border-radius: 4px; font-size: 16px; font-weight: 700; letter-spacing: 0.08em;
+    text-decoration: none; cursor: pointer; border: 1.5px solid #C83E2B;
+    background: #C83E2B; color: #FAF6F0; font-family: inherit;
+  }
+  .btn.secondary {
+    background: transparent; color: #262624; border-color: #262624;
+  }
+  #status { font-size: 13px; color: #3B5B6D; margin-top: 8px; min-height: 20px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>《墨鹈独行录》</h1>
+    <p>零外部依赖单文件水墨网页游戏（202 KB）。<br/>可下载 HTML 文件至手机本地离线打开，或直接在线游玩。</p>
+    <button class="btn" id="dl-btn">⬇ 下载《墨鹈独行录.html》到手机</button>
+    <a class="btn secondary" href="./index.html">▶ 直接在浏览器全屏游玩</a>
+    <div id="status">正在准备文件...</div>
+  </div>
+  <script>
+    async function triggerDownload() {
+      const st = document.getElementById('status');
+      try {
+        st.textContent = '正在拉取完整 HTML 文件...';
+        const res = await fetch('./ink-pelican-ride.html', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        const blob = new Blob([text], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '墨鹈独行录.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        st.textContent = '已触发下载！请查看手机浏览器「下载内容」。';
+      } catch (e) {
+        st.textContent = '自动下载受阻，请长按上方按钮或点击重试：' + e.message;
+      }
+    }
+    document.getElementById('dl-btn').addEventListener('click', triggerDownload);
+    window.addEventListener('load', () => setTimeout(triggerDownload, 350));
+  </script>
+</body>
+</html>

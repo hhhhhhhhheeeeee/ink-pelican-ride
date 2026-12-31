@@ -1,0 +1,5675 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>墨鹈独行录 · 水墨风鹈鹕骑行画卷</title>
+<style>
+  :root {
+    --ink-scorched: #121210;
+    --ink-thick: #262624;
+    --ink-heavy: #4A4A46;
+    --ink-light: #8C8B84;
+    --ink-clear: #C7C5BC;
+    --cinnabar: #C83E2B;
+    --indigo: #3B5B6D;
+    --umber: #9E6240;
+    --gamboge: #D9A441;
+    --paper-bg: #EAE9E2;
+    --panel-bg: rgba(242, 239, 230, 0.84);
+    --panel-border: rgba(74, 74, 70, 0.28);
+    --font-brush: "STKaiti", "KaiTi", "Kaiti SC", "DFKai-SB", "BiauKai", "FangSong", "STSong", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper-bg);
+    color: var(--ink-scorched);
+    font-family: var(--font-brush);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+
+  #app {
+    position: relative;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* 主场景画布与前景粒子画布 */
+  #stage-canvas,
+  #fg-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  #stage-canvas {
+    z-index: 1;
+    cursor: crosshair;
+  }
+
+  /* 主角与竹节单车 SVG 水墨滤镜图层（局部包络确保高帧率） */
+  #actor-svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 380px;
+    height: 360px;
+    z-index: 2;
+    pointer-events: none;
+    will-change: transform;
+    overflow: visible;
+  }
+
+  #fg-canvas {
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  /* 静态宣纸凹凸漫反射滤镜叠层（严格隔离重绘，零帧耗时） */
+  #paper-relief-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    contain: strict;
+    mix-blend-mode: multiply;
+    opacity: 0.17;
+    background-repeat: repeat;
+  }
+
+  /* 隐藏的 SVG 滤镜定义容器 */
+  #svg-defs-host {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* 顶层国画卷轴 HUD */
+  #hud-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+  }
+
+  body.pure-scroll #colophon,
+  body.pure-scroll #top-bar-center,
+  body.pure-scroll #scroll-console,
+  body.pure-scroll #inkstone-box,
+  body.pure-scroll #seal-corner-rack,
+  body.pure-scroll #hint-banner {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  /* 顶部双模式切换与闯关牌匾 */
+  #top-bar {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    left: 14px;
+    right: 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .hud-group {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ink-btn {
+    appearance: none;
+    border: 1px solid var(--panel-border);
+    background: var(--panel-bg);
+    color: var(--ink-thick);
+    font-family: var(--font-brush);
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(18, 18, 16, 0.06);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.12s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .ink-btn:hover {
+    border-color: var(--ink-heavy);
+    background: rgba(248, 245, 237, 0.95);
+  }
+
+  .ink-btn:active {
+    transform: scale(0.96);
+  }
+
+  .ink-btn.active {
+    background: var(--ink-thick);
+    color: #F5F2E9;
+    border-color: var(--ink-scorched);
+  }
+
+  .ink-btn.cinnabar-accent {
+    border-color: rgba(200, 62, 43, 0.48);
+    color: var(--cinnabar);
+  }
+
+  .ink-btn.cinnabar-accent.active,
+  .ink-btn.cinnabar-accent:hover {
+    background: var(--cinnabar);
+    color: #FAF6F0;
+    border-color: var(--cinnabar);
+  }
+
+  #top-bar-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+    transition: opacity 0.35s ease;
+  }
+
+  /* 模式无缝切换卷轴条 */
+  #mode-switcher {
+    display: inline-flex;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 5px;
+    padding: 3px;
+    box-shadow: 0 3px 12px rgba(18, 18, 16, 0.07);
+    backdrop-filter: blur(4px);
+  }
+
+  .mode-tab {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    color: var(--ink-thick);
+    font-family: var(--font-brush);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 5px 14px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.22s ease, color 0.22s ease;
+  }
+
+  .mode-tab.active {
+    background: var(--ink-scorched);
+    color: #FAF7F0;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  }
+
+  /* 古籍牌匾计分板 */
+  #challenge-plaque {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 16px;
+    background: rgba(240, 235, 222, 0.88);
+    border: 1px solid rgba(74, 74, 70, 0.36);
+    border-top: 2px solid var(--ink-thick);
+    border-bottom: 2px solid var(--ink-thick);
+    border-radius: 3px;
+    box-shadow: 0 4px 14px rgba(18, 18, 16, 0.08);
+    font-size: 14px;
+    color: var(--ink-thick);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  #challenge-plaque.visible {
+    display: inline-flex;
+  }
+
+  .plaque-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .plaque-label {
+    color: var(--ink-heavy);
+    font-size: 12px;
+  }
+
+  .plaque-val {
+    font-weight: 700;
+    color: var(--ink-scorched);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #combo-title-badge {
+    color: var(--cinnabar);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    min-width: 68px;
+    text-align: center;
+  }
+
+  .bamboo-hearts {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .bamboo-leaf {
+    width: 15px;
+    height: 18px;
+    display: inline-block;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+  }
+
+  .bamboo-leaf.lost {
+    opacity: 0.18;
+    transform: scale(0.75) rotate(25deg);
+  }
+
+  /* 右上角竖排书法题跋与朱砂印章 */
+  #colophon {
+    position: absolute;
+    top: max(56px, calc(env(safe-area-inset-top) + 46px));
+    right: 20px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+    gap: 10px;
+    transition: opacity 0.45s ease;
+  }
+
+  .colophon-title {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: var(--ink-scorched);
+    line-height: 1.25;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .colophon-poem {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    color: var(--ink-heavy);
+    line-height: 1.65;
+    max-height: 220px;
+  }
+
+  .cinnabar-seal {
+    margin-top: 8px;
+    width: 30px;
+    height: 30px;
+    background: var(--cinnabar);
+    color: #F7F2E8;
+    border: 1.5px solid #A82E1E;
+    border-radius: 2px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px rgba(247, 242, 232, 0.38);
+    transform: rotate(-2deg);
+    opacity: 0.92;
+  }
+
+  /* 左侧可折叠卷轴控制台 */
+  #scroll-console {
+    position: absolute;
+    left: 14px;
+    top: max(56px, calc(env(safe-area-inset-top) + 46px));
+    z-index: 12;
+    pointer-events: auto;
+    width: 216px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-left: 4px solid var(--ink-thick);
+    border-radius: 4px;
+    padding: 12px;
+    box-shadow: 0 6px 22px rgba(18, 18, 16, 0.09);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+  }
+
+  #scroll-console.collapsed {
+    transform: translateX(calc(-100% - 20px));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .console-sec {
+    margin-bottom: 11px;
+  }
+
+  .console-sec:last-child {
+    margin-bottom: 0;
+  }
+
+  .console-heading {
+    font-size: 12px;
+    color: var(--ink-heavy);
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px dashed rgba(74, 74, 70, 0.2);
+    padding-bottom: 3px;
+  }
+
+  .theme-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+
+  .theme-chip {
+    border: 1px solid rgba(74, 74, 70, 0.26);
+    background: rgba(250, 248, 242, 0.72);
+    color: var(--ink-thick);
+    font-family: var(--font-brush);
+    font-size: 13px;
+    padding: 5px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s ease;
+  }
+
+  .theme-chip:hover {
+    border-color: var(--ink-heavy);
+  }
+
+  .theme-chip.active {
+    background: var(--ink-thick);
+    color: #F6F3EA;
+    border-color: var(--ink-scorched);
+  }
+
+  .speed-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .speed-slider-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--ink-thick);
+    cursor: pointer;
+    height: 4px;
+  }
+
+  .console-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .console-actions .ink-btn {
+    justify-content: center;
+    font-size: 13px;
+    padding: 5px 6px;
+  }
+
+  /* 左下角砚台墨韵槽 */
+  #inkstone-box {
+    position: absolute;
+    left: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 11;
+    transition: opacity 0.35s ease;
+  }
+
+  #inkstone-btn {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 2.5px solid var(--ink-thick);
+    background: radial-gradient(circle at 35% 30%, #3E3E3A, #191917 78%);
+    box-shadow: 0 4px 14px rgba(18, 18, 16, 0.24), inset 0 2px 6px rgba(255, 255, 255, 0.14);
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #F4F1E8;
+    font-family: var(--font-brush);
+    transition: transform 0.2s ease, box-shadow 0.25s ease;
+  }
+
+  #inkstone-btn:active {
+    transform: scale(0.93);
+  }
+
+  #inkstone-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 25%;
+    background: linear-gradient(180deg, rgba(200, 62, 43, 0.78), rgba(18, 18, 16, 0.96));
+    transition: height 0.18s ease;
+    pointer-events: none;
+  }
+
+  #inkstone-btn.ready {
+    border-color: var(--cinnabar);
+    box-shadow: 0 0 0 3px rgba(200, 62, 43, 0.28), 0 0 22px rgba(200, 62, 43, 0.65);
+    animation: pulseInkstone 1.2s infinite ease-in-out;
+  }
+
+  @keyframes pulseInkstone {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.07); }
+  }
+
+  .inkstone-label {
+    position: relative;
+    z-index: 2;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  }
+
+  .inkstone-pct {
+    position: relative;
+    z-index: 2;
+    font-size: 11px;
+    opacity: 0.88;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .inkstone-meta {
+    font-size: 12px;
+    color: var(--ink-heavy);
+    background: rgba(242, 239, 230, 0.76);
+    padding: 4px 9px;
+    border-radius: 4px;
+    border: 1px solid rgba(74, 74, 70, 0.2);
+    line-height: 1.35;
+  }
+
+  /* 已解锁的朱砂藏印角落展示架 */
+  #seal-corner-rack {
+    position: absolute;
+    right: 18px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: 240px;
+    pointer-events: auto;
+    transition: opacity 0.35s ease;
+  }
+
+  .mini-seal {
+    padding: 3px 6px;
+    border: 1.5px solid var(--cinnabar);
+    color: var(--cinnabar);
+    background: rgba(248, 243, 234, 0.82);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    border-radius: 2px;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(200, 62, 43, 0.22);
+    transform: rotate(-1.5deg);
+    transition: transform 0.15s ease;
+  }
+
+  .mini-seal:nth-child(even) {
+    background: var(--cinnabar);
+    color: #FAF6EE;
+    transform: rotate(1.8deg);
+  }
+
+  .mini-seal:hover {
+    transform: scale(1.08) rotate(0deg);
+  }
+
+  /* 轻提示横幅 */
+  #hint-banner {
+    position: absolute;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(242, 239, 230, 0.82);
+    border: 1px solid rgba(74, 74, 70, 0.24);
+    padding: 5px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    color: var(--ink-heavy);
+    letter-spacing: 0.05em;
+    pointer-events: none;
+    white-space: nowrap;
+    transition: opacity 0.4s ease;
+  }
+
+  /* 藏印解锁与系统通知 Toast */
+  #toast-area {
+    position: absolute;
+    top: 108px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    z-index: 25;
+    pointer-events: none;
+  }
+
+  .ink-toast {
+    background: rgba(24, 24, 21, 0.93);
+    color: #F6F2E8;
+    border: 1px solid var(--cinnabar);
+    padding: 7px 14px;
+    border-radius: 4px;
+    font-size: 13.5px;
+    letter-spacing: 0.05em;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 8px;
+    max-width: min(92vw, 480px);
+    line-height: 1.4;
+    animation: toastIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ink-toast .seal-tag {
+    background: var(--cinnabar);
+    color: #FFF9F0;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ink-toast span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(-12px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* 移动端水墨笔触触控按钮（桌面窄屏或触屏自动呈现，不挡视野） */
+  #touch-controls {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    display: none;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  body.show-touch #touch-controls {
+    display: flex;
+  }
+
+  body.show-touch #hint-banner {
+    display: none;
+  }
+
+  body.show-touch #inkstone-box {
+    left: 14px;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
+  }
+
+  body.show-touch #seal-corner-rack {
+    display: none;
+  }
+
+  .touch-cluster {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .touch-grid-right {
+    display: grid;
+    grid-template-columns: repeat(2, 56px);
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .touch-ink-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 1.8px solid rgba(38, 38, 36, 0.55);
+    background: radial-gradient(circle at 35% 35%, rgba(248, 245, 236, 0.82), rgba(218, 214, 202, 0.68));
+    color: var(--ink-scorched);
+    font-family: var(--font-brush);
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(18, 18, 16, 0.14);
+    backdrop-filter: blur(3px);
+    user-select: none;
+  }
+
+  .touch-ink-btn small {
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--ink-heavy);
+    margin-top: -1px;
+  }
+
+  .touch-ink-btn:active,
+  .touch-ink-btn.pressed {
+    background: rgba(38, 38, 36, 0.88);
+    color: #F6F3EA;
+    transform: scale(0.93);
+  }
+
+  .touch-ink-btn:active small,
+  .touch-ink-btn.pressed small {
+    color: #D8D5CA;
+  }
+
+  .touch-ink-btn.primary-jump {
+    border-color: var(--cinnabar);
+    border-width: 2px;
+  }
+
+  /* 弹窗卷轴（操作秘笈 / 藏印阁 / 闯关结算卷轴） */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: rgba(18, 18, 16, 0.48);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .scroll-modal {
+    width: min(520px, 94vw);
+    max-height: 86dvh;
+    overflow-y: auto;
+    background: #F3EFE4;
+    border-top: 6px solid var(--ink-thick);
+    border-bottom: 6px solid var(--ink-thick);
+    border-left: 1px solid rgba(74, 74, 70, 0.35);
+    border-right: 1px solid rgba(74, 74, 70, 0.35);
+    border-radius: 3px;
+    padding: 22px 24px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+    color: var(--ink-thick);
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(74, 74, 70, 0.24);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .modal-title {
+    font-size: 22px;
+    letter-spacing: 0.14em;
+    color: var(--ink-scorched);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .guide-list {
+    display: grid;
+    gap: 9px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .guide-row {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+
+  .key-pill {
+    display: inline-block;
+    min-width: 96px;
+    text-align: center;
+    background: rgba(38, 38, 36, 0.09);
+    border: 1px solid rgba(38, 38, 36, 0.28);
+    border-radius: 3px;
+    padding: 1px 7px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-scorched);
+    flex-shrink: 0;
+  }
+
+  .seals-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  .seal-card {
+    border: 1px solid rgba(74, 74, 70, 0.25);
+    background: rgba(255, 252, 245, 0.68);
+    border-radius: 4px;
+    padding: 10px;
+    text-align: center;
+    transition: all 0.2s ease;
+  }
+
+  .seal-card.unlocked {
+    border-color: rgba(200, 62, 43, 0.55);
+    background: rgba(252, 245, 238, 0.92);
+  }
+
+  .seal-stamp-box {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 6px;
+    border: 2px solid var(--ink-clear);
+    color: var(--ink-light);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+    font-size: 17px;
+    font-weight: 700;
+    border-radius: 3px;
+    padding: 3px;
+  }
+
+  .seal-card.unlocked .seal-stamp-box {
+    border-color: var(--cinnabar);
+    background: var(--cinnabar);
+    color: #FAF5EC;
+    box-shadow: inset 0 0 0 2px rgba(250, 245, 236, 0.35);
+  }
+
+  .seal-desc {
+    font-size: 12px;
+    color: var(--ink-heavy);
+    line-height: 1.35;
+  }
+
+  .summary-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 16px 0;
+  }
+
+  .stat-card {
+    background: rgba(255, 252, 245, 0.72);
+    border: 1px solid rgba(74, 74, 70, 0.24);
+    padding: 12px 8px;
+    text-align: center;
+    border-radius: 3px;
+  }
+
+  .stat-card .num {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--cinnabar);
+    margin-top: 4px;
+  }
+
+  .modal-footer {
+    margin-top: 16px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  /* 窄屏与手机竖屏自适应防溢出 */
+  @media (max-width: 768px) {
+    #top-bar {
+      left: 8px;
+      right: 8px;
+      gap: 5px;
+    }
+
+    .ink-btn {
+      font-size: 12px;
+      padding: 5px 8px;
+    }
+
+    .mode-tab {
+      font-size: 12px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+
+    #challenge-plaque {
+      gap: 7px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+    }
+
+    #toast-area {
+      top: 118px;
+    }
+
+    #colophon {
+      top: max(116px, calc(env(safe-area-inset-top) + 106px));
+      right: 10px;
+      gap: 6px;
+    }
+
+    .colophon-title {
+      font-size: 17px;
+      letter-spacing: 0.16em;
+    }
+
+    .colophon-poem {
+      font-size: 11px;
+      max-height: 168px;
+    }
+
+    .cinnabar-seal {
+      width: 24px;
+      height: 24px;
+      font-size: 9px;
+    }
+
+    #scroll-console {
+      top: max(50px, calc(env(safe-area-inset-top) + 42px));
+      left: 8px;
+      width: 196px;
+      padding: 10px;
+    }
+
+    #inkstone-btn {
+      width: 52px;
+      height: 52px;
+    }
+
+    .inkstone-meta {
+      display: none;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .hide-xs {
+      display: none;
+    }
+    #challenge-plaque {
+      max-width: 92vw;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- SVG 滤镜引擎：宣纸漫反射凹凸肌理 + 动态水墨枯笔飞白毛边滤镜 -->
+  <svg id="svg-defs-host" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- 1. 宣纸纸面凹凸漫反射滤镜 -->
+      <filter id="xuan-paper-lighting" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.055 0.08" numOctaves="3" seed="11" result="paperNoise" />
+        <feDiffuseLighting in="paperNoise" lighting-color="#FFFDF7" surfaceScale="1.35" diffuseConstant="0.96" result="litPaper">
+          <feDistantLight azimuth="45" elevation="58" />
+        </feDiffuseLighting>
+      </filter>
+
+      <!-- 2. 主角鹈鹕与竹节单车水墨飞白渗化滤镜 -->
+      <filter id="ink-brush-filter" x="-14%" y="-14%" width="128%" height="128%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.045 0.058" numOctaves="2" seed="19" result="inkNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="inkNoise" scale="3.4" xChannelSelector="R" yChannelSelector="G" result="displaced" />
+        <feGaussianBlur in="displaced" stdDeviation="0.32" result="softened" />
+        <feMerge>
+          <feMergeNode in="softened" />
+        </feMerge>
+      </filter>
+
+      <!-- 3. 狂草·疾行飞墨高对比焦墨滤镜 -->
+      <filter id="ink-fever-filter" x="-18%" y="-18%" width="136%" height="136%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.06 0.025" numOctaves="2" seed="31" result="cursiveNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="cursiveNoise" scale="5.8" xChannelSelector="R" yChannelSelector="G" result="wildStroke" />
+        <feComponentTransfer in="wildStroke">
+          <feFuncA type="linear" slope="1.15" />
+        </feComponentTransfer>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- 层1~4a：宣纸基底、五层山水视差、地形石桥水洼倒影与互动生灵 -->
+  <canvas id="stage-canvas"></canvas>
+
+  <!-- 层4b：解剖级 2-Bone IK 水墨鹈鹕与复古竹节单车 SVG 实时骨架层 -->
+  <svg id="actor-svg" viewBox="-190 -240 380 360" xmlns="http://www.w3.org/2000/svg">
+    <g id="actor-filter-root" filter="url(#ink-brush-filter)">
+      <!-- 车把与车尾朱砂流苏 Verlet 链（世界空间投影） -->
+      <path id="svg-rear-tassel-cord" fill="none" stroke="#C83E2B" stroke-width="2.4" stroke-linecap="round" />
+      <path id="svg-rear-tassel-fringe" fill="none" stroke="#C83E2B" stroke-width="4.2" stroke-linecap="round" opacity="0.86" />
+
+      <!-- 车身与鹈鹕旋转刚体组（绕后轮轴心 (-48, -26) 旋转，确保翘头与坡度严丝合缝） -->
+      <g id="svg-bike-rig">
+        <!-- 远侧（左）翅膀：滑翔时展开拍打 -->
+        <path id="svg-far-wing" fill="#4A4A46" stroke="#262624" stroke-width="1.6" stroke-linejoin="round" opacity="0.82" />
+
+        <!-- 远侧（左）曲柄、脚踏与反向踝关节鸟腿（淡墨景深层） -->
+        <line id="svg-far-crank" stroke="#8C8B84" stroke-width="3.2" stroke-linecap="round" />
+        <line id="svg-far-tibio" stroke="#8C8B84" stroke-width="4.8" stroke-linecap="round" />
+        <line id="svg-far-tarso" stroke="#8C8B84" stroke-width="3.8" stroke-linecap="round" />
+        <path id="svg-far-foot" fill="#8C8B84" stroke="#4A4A46" stroke-width="1.2" stroke-linejoin="round" />
+        <rect id="svg-far-pedal" width="14" height="4.5" rx="1.5" fill="#4A4A46" />
+
+        <!-- 后轮与前轮（含水墨竹铁轮圈与动态旋转辐条） -->
+        <g id="svg-rear-wheel" transform="translate(-48, -26)">
+          <circle r="25" fill="none" stroke="#262624" stroke-width="3.8" />
+          <circle r="21.5" fill="none" stroke="#8C8B84" stroke-width="1" stroke-dasharray="6 4" />
+          <g id="svg-rear-spokes" stroke="#4A4A46" stroke-width="1.25">
+            <line x1="-23" y1="0" x2="23" y2="0" />
+            <line x1="0" y1="-23" x2="0" y2="23" />
+            <line x1="-16.2" y1="-16.2" x2="16.2" y2="16.2" />
+            <line x1="-16.2" y1="16.2" x2="16.2" y2="-16.2" />
+          </g>
+          <circle r="4.2" fill="#121210" />
+        </g>
+
+        <g id="svg-front-wheel" transform="translate(48, -26)">
+          <circle r="25" fill="none" stroke="#262624" stroke-width="3.8" />
+          <circle r="21.5" fill="none" stroke="#8C8B84" stroke-width="1" stroke-dasharray="6 4" />
+          <g id="svg-front-spokes" stroke="#4A4A46" stroke-width="1.25">
+            <line x1="-23" y1="0" x2="23" y2="0" />
+            <line x1="0" y1="-23" x2="0" y2="23" />
+            <line x1="-16.2" y1="-16.2" x2="16.2" y2="16.2" />
+            <line x1="-16.2" y1="16.2" x2="16.2" y2="-16.2" />
+          </g>
+          <circle r="4.2" fill="#121210" />
+        </g>
+
+        <!-- 复古竹节车架与铁艺套管（带前叉避震动态顶点） -->
+        <g id="svg-bamboo-frame">
+          <!-- 后下叉、立管、斜管、上管、车尾书卷挂轴 -->
+          <path id="svg-frame-tubes" fill="none" stroke="#262624" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+          <path id="svg-frame-highlight" fill="none" stroke="#9E6240" stroke-width="1.5" stroke-linecap="round" opacity="0.65" />
+          <!-- 竹节横纹箍 -->
+          <path id="svg-bamboo-nodes" fill="none" stroke="#121210" stroke-width="2.4" stroke-linecap="round" />
+          <!-- 前叉（随避震微缩）与复古弯把、铜车铃 -->
+          <path id="svg-front-fork" fill="none" stroke="#121210" stroke-width="4.2" stroke-linecap="round" />
+          <path id="svg-handlebar" fill="none" stroke="#121210" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
+          <circle id="svg-bike-bell" cx="35" cy="-86" r="4.6" fill="#D9A441" stroke="#121210" stroke-width="1.4" />
+          <!-- 复古皮革鞍座 -->
+          <path d="M -36 -74 Q -22 -78 -11 -73 Q -17 -67 -34 -68 Z" fill="#121210" />
+          <!-- 牙盘齿轮与链条虚影 -->
+          <ellipse cx="-6" cy="-25" rx="21" ry="8" transform="translate(-16,0)" fill="none" stroke="#8C8B84" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.65" />
+          <circle cx="-6" cy="-25" r="10.5" fill="none" stroke="#121210" stroke-width="2.8" />
+          <circle cx="-6" cy="-25" r="3.5" fill="#262624" />
+        </g>
+
+        <!-- 鹈鹕躯干、尾羽、长颈、头部、大喙与二阶弹簧阻尼大喉囊 -->
+        <g id="svg-pelican-body">
+          <!-- 尾羽（爬坡与翘头时下压平衡） -->
+          <path id="svg-tail-feathers" fill="#262624" stroke="#121210" stroke-width="1.8" stroke-linejoin="round" />
+          <!-- 丰满腹羽与水墨留白躯干（大腿股骨隐于腹羽内） -->
+          <path id="svg-torso" fill="#F4F1E8" stroke="#121210" stroke-width="3.6" stroke-linejoin="round" />
+          <path id="svg-torso-wash" fill="#C7C5BC" opacity="0.48" />
+          <path id="svg-back-ink" fill="#262624" opacity="0.88" />
+
+          <!-- 优雅曲颈与头部、冠羽 -->
+          <path id="svg-neck" fill="#F4F1E8" stroke="#121210" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" />
+          <path id="svg-crest" fill="none" stroke="#121210" stroke-width="2.4" stroke-linecap="round" />
+
+          <!-- 下颌与二阶弹簧阻尼大喉囊（赭石+藤黄淡设色，吞鲤后鼓胀并显露摆动鱼尾） -->
+          <path id="svg-pouch" fill="#D9A441" fill-opacity="0.76" stroke="#9E6240" stroke-width="2.4" stroke-linejoin="round" />
+          <path id="svg-pouch-wash" fill="#9E6240" fill-opacity="0.28" />
+          <!-- 喉囊内隐约可见的水墨鱼尾摆动剪影 -->
+          <path id="svg-pouch-fishtail" fill="#262624" opacity="0" />
+
+          <!-- 下喙与上喙（张喙吞鲤时大角度开合） -->
+          <path id="svg-lower-beak" fill="none" stroke="#9E6240" stroke-width="2.6" stroke-linecap="round" />
+          <path id="svg-upper-beak" fill="#D9A441" stroke="#121210" stroke-width="2.5" stroke-linejoin="round" />
+          <circle id="svg-beak-hook" r="2.3" fill="#C83E2B" />
+
+          <!-- 灵动鸟眼（支持眨眼与逗弄神态） -->
+          <circle id="svg-eye-ring" r="4.3" fill="#FAF7EF" stroke="#121210" stroke-width="1.6" />
+          <circle id="svg-eye-pupil" r="2.2" fill="#121210" />
+          <line id="svg-eye-blink" stroke="#121210" stroke-width="2.2" stroke-linecap="round" opacity="0" />
+        </g>
+
+        <!-- 近侧（右）浓墨鸟腿 2-Bone IK（踝关节严格向后弯折，处于车架外侧） -->
+        <line id="svg-near-crank" stroke="#121210" stroke-width="3.6" stroke-linecap="round" />
+        <line id="svg-near-tibio" stroke="#262624" stroke-width="5.6" stroke-linecap="round" />
+        <line id="svg-near-tarso" stroke="#9E6240" stroke-width="4.2" stroke-linecap="round" />
+        <path id="svg-near-foot" fill="#D9A441" stroke="#121210" stroke-width="1.6" stroke-linejoin="round" />
+        <rect id="svg-near-pedal" width="15" height="5" rx="1.5" fill="#121210" />
+
+        <!-- 近侧（右）水墨主翅：常态翅尖扶把，空中展开优雅慢拍 -->
+        <path id="svg-near-wing" fill="#262624" stroke="#121210" stroke-width="2.4" stroke-linejoin="round" />
+        <path id="svg-near-wing-feathers" fill="none" stroke="#F4F1E8" stroke-width="1.3" stroke-linecap="round" opacity="0.68" />
+      </g>
+
+      <!-- 车把前侧朱砂流苏 Verlet 链 -->
+      <path id="svg-front-tassel-cord" fill="none" stroke="#C83E2B" stroke-width="2.5" stroke-linecap="round" />
+      <path id="svg-front-tassel-fringe" fill="none" stroke="#C83E2B" stroke-width="4.6" stroke-linecap="round" opacity="0.9" />
+    </g>
+  </svg>
+
+  <!-- 层5：前景虚化墨竹叶、雨雪枫叶、飞墨水花与书法浮字 -->
+  <canvas id="fg-canvas"></canvas>
+
+  <!-- 静态宣纸凹凸质感漫反射层 -->
+  <svg id="paper-relief-overlay" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+    <rect width="100%" height="100%" filter="url(#xuan-paper-lighting)" opacity="0.55" />
+  </svg>
+
+  <!-- 国画卷轴 UI -->
+  <div id="hud-layer">
+    <div id="top-bar">
+      <div class="hud-group">
+        <button id="btn-toggle-console" class="ink-btn" title="展开或收起卷轴控制台">
+          <span>☰</span><span id="console-btn-text">收卷</span>
+        </button>
+        <button id="btn-mute-quick" class="ink-btn" title="开关国风交互音景">
+          <span id="mute-icon">♪</span><span class="hide-xs" id="mute-text">琴音</span>
+        </button>
+      </div>
+
+      <div id="top-bar-center">
+        <div id="mode-switcher" role="tablist" aria-label="游戏模式切换">
+          <button class="mode-tab active" data-mode="zen" id="tab-mode-zen">游山玩水<span class="hide-xs"> · 禅意</span></button>
+          <button class="mode-tab" data-mode="challenge" id="tab-mode-challenge">踏墨寻鱼<span class="hide-xs"> · 闯关</span></button>
+        </div>
+
+        <!-- 闯关模式古籍牌匾计分板 -->
+        <div id="challenge-plaque">
+          <div class="plaque-item">
+            <span class="plaque-label">行游</span>
+            <span class="plaque-val" id="hud-distance">0 丈</span>
+          </div>
+          <div class="plaque-item">
+            <span class="plaque-label">墨鲤</span>
+            <span class="plaque-val" id="hud-fish">0</span>
+          </div>
+          <div class="plaque-item">
+            <span class="plaque-label">墨分</span>
+            <span class="plaque-val" id="hud-score">0</span>
+          </div>
+          <div class="plaque-item">
+            <span id="combo-title-badge">闲庭信步</span>
+          </div>
+          <div class="plaque-item bamboo-hearts" id="hud-hearts" title="竹心耐久（3枚）"></div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-export-quick" class="ink-btn cinnabar-accent" title="拓印当前水墨画卷为高清 PNG 壁纸">
+          <span>印</span><span class="hide-xs">拓印成画</span>
+        </button>
+        <button id="btn-pure-scroll" class="ink-btn" title="隐藏或显示题跋与界面，进入纯净赏画模式">
+          <span id="pure-icon">赏</span><span class="hide-xs" id="pure-text">净卷</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 右上角竖排书法题跋与朱砂篆刻印章 -->
+    <div id="colophon">
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div class="colophon-title">墨鹈独行图</div>
+        <div class="cinnabar-seal" aria-label="墨戏朱砂印">
+          <span>墨</span><span>鹈</span><span>戏</span><span>印</span>
+        </div>
+      </div>
+      <div class="colophon-poem" id="colophon-poem">
+        烟雨江南柳色新，竹轮轻踏碧溪春。长喙一揽银鳞跃，自在沧浪独行人。
+      </div>
+    </div>
+
+    <!-- 左侧可折叠卷轴控制台 -->
+    <aside id="scroll-console" aria-label="卷轴控制台">
+      <div class="console-sec">
+        <div class="console-heading">
+          <span>四时水墨意境</span>
+          <span id="theme-sub-label">青灰生宣</span>
+        </div>
+        <div class="theme-grid">
+          <button class="theme-chip active" data-theme="jiangnan">烟雨江南</button>
+          <button class="theme-chip" data-theme="zen">禅意枯墨</button>
+          <button class="theme-chip" data-theme="autumn">枫桥秋暮</button>
+          <button class="theme-chip" data-theme="snow">踏雪寻梅</button>
+        </div>
+      </div>
+
+      <div class="console-sec">
+        <div class="console-heading">
+          <span>巡游踏频微调</span>
+          <span id="speed-val-label">适中</span>
+        </div>
+        <div class="speed-slider-row">
+          <span style="font-size:12px;color:var(--ink-heavy);">缓</span>
+          <input type="range" id="cruise-speed-slider" min="0.55" max="1.55" step="0.05" value="1.0" />
+          <span style="font-size:12px;color:var(--ink-heavy);">疾</span>
+        </div>
+      </div>
+
+      <div class="console-sec">
+        <div class="console-heading">
+          <span>画卷雅集</span>
+          <span id="seal-progress-label">藏印 0/6</span>
+        </div>
+        <div class="console-actions">
+          <button class="ink-btn" id="btn-open-guide">骑行秘笈</button>
+          <button class="ink-btn" id="btn-open-seals">朱砂藏印</button>
+          <button class="ink-btn" id="btn-toggle-touch">触控键位</button>
+          <button class="ink-btn cinnabar-accent" id="btn-export-console">拓印下载</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 左下角砚台墨韵槽（蓄满触发 6 秒「狂草·疾行飞墨」） -->
+    <div id="inkstone-box">
+      <button id="inkstone-btn" title="蓄满墨韵后按 Shift 或点击触发「狂草·疾行飞墨」">
+        <div id="inkstone-fill"></div>
+        <span class="inkstone-label" id="inkstone-title">砚台</span>
+        <span class="inkstone-pct" id="inkstone-pct">30%</span>
+      </button>
+      <div class="inkstone-meta" id="inkstone-meta">
+        <div>囊中存鲤：<strong id="meta-pouch-fish">0</strong> 尾</div>
+        <div id="meta-hint-line">吞鲤 / 翘头蓄墨 · Shift 狂草</div>
+      </div>
+    </div>
+
+    <!-- 右下角已解锁朱砂闲章 -->
+    <div id="seal-corner-rack" title="点击查看藏印阁"></div>
+
+    <!-- 底部操作轻提示 -->
+    <div id="hint-banner">
+      W/空格 跃涧(长按展翅滑翔) · A/D 控速与翘头 · J 吞鲤 · K 吐墨破障 · L 鸣铃惊雀 · 空白处点墨成梅 / 划空成桥
+    </div>
+
+    <!-- 移动端半透明水墨触控按键 -->
+    <div id="touch-controls">
+      <div class="touch-cluster">
+        <button class="touch-ink-btn" id="tbtn-brake" aria-label="减速或翘头">
+          <span>◀ 刹</span><small>翘头</small>
+        </button>
+        <button class="touch-ink-btn" id="tbtn-accel" aria-label="疾踩加速">
+          <span>疾 ▶</span><small>加速</small>
+        </button>
+      </div>
+      <div class="touch-grid-right">
+        <button class="touch-ink-btn" id="tbtn-catch" aria-label="张喙吞鲤">
+          <span>吞</span><small>捕鲤</small>
+        </button>
+        <button class="touch-ink-btn" id="tbtn-spit" aria-label="吐墨破障">
+          <span>吐</span><small>墨弹</small>
+        </button>
+        <button class="touch-ink-btn" id="tbtn-bell" aria-label="鸣铃惊雀">
+          <span>铃</span><small>声波</small>
+        </button>
+        <button class="touch-ink-btn primary-jump" id="tbtn-jump" aria-label="跳跃与长按滑翔">
+          <span>跃</span><small>长按翔</small>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知区 -->
+  <div id="toast-area"></div>
+
+  <!-- 弹窗 1：骑行秘笈（操作说明） -->
+  <div class="modal-backdrop" id="modal-guide">
+    <div class="scroll-modal" role="dialog" aria-labelledby="guide-title">
+      <div class="modal-header">
+        <div class="modal-title"><span>《墨鹈独行 · 骑行秘笈》</span></div>
+        <button class="ink-btn" data-close-modal="modal-guide">合卷</button>
+      </div>
+      <div class="guide-list">
+        <div class="guide-row"><span class="key-pill">D / → · A / ←</span><span>疾踩提速与轻刹；空中微调仰角；行进间按住 <strong>A + D</strong>（或高速轻带 A）抬起前轮施展<strong>「绝技·独轮行」</strong>持续蓄墨。</span></div>
+        <div class="guide-row"><span class="key-pill">W / ↑ / 空格</span><span>短按蓄力起跳（带土狼时间）；<strong>空中长按跳跃键</strong>松把展翅，进入低重力<strong>优雅滑翔</strong>飞跃断桥溪涧。</span></div>
+        <div class="guide-row"><span class="key-pill">J / E（吞）</span><span>张开巨喙向前探首，吞入跃水<strong>墨鲤、稀世金鲤</strong>或半空<strong>朱砂花瓣</strong>，喉囊随之垂坠并显鱼尾摆动。</span></div>
+        <div class="guide-row"><span class="key-pill">K / F（吐）</span><span>消耗囊中墨鲤或少量墨韵喷出<strong>「破障墨球」</strong>，击散顽皮墨鸦、敲响悬吊古灯笼赢取高分。</span></div>
+        <div class="guide-row"><span class="key-pill">L / B（铃）</span><span>扣响双频复古铜铃，扩散<strong>水墨声波涟漪</strong>震落树梢隐藏墨果、惊飞麻雀群叠加连击并震退墨鸦。</span></div>
+        <div class="guide-row"><span class="key-pill">点墨 / 划桥</span><span>点击空白绽放<strong>水墨红梅/涟漪</strong>伴古筝泛音；空中<strong>拖拽滑动绘出「虚墨风桥」</strong>借风腾空滑行；点鹈鹕可逗弄鸣叫。</span></div>
+        <div class="guide-row"><span class="key-pill">Shift / 砚台</span><span>左下角砚台墨满后触发 6 秒<strong>「狂草·疾行飞墨」</strong>：高对比焦墨飞白、无敌冲刺吸鱼、狂草车辙、得分翻倍！</span></div>
+      </div>
+      <div class="modal-footer">
+        <button class="ink-btn active" data-close-modal="modal-guide">提笔启程</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：藏印阁（朱砂闲章收集） -->
+  <div class="modal-backdrop" id="modal-seals">
+    <div class="scroll-modal" role="dialog" aria-labelledby="seals-title">
+      <div class="modal-header">
+        <div class="modal-title"><span>《朱砂藏印阁》</span></div>
+        <button class="ink-btn" data-close-modal="modal-seals">合卷</button>
+      </div>
+      <p style="font-size:13px;color:var(--ink-heavy);margin-bottom:8px;">
+        达成山水骑行雅事即可镌刻专属朱砂闲章，自动钤印于画卷右下角与「拓印成画」高清壁纸之上。
+      </p>
+      <div class="seals-grid" id="seals-grid-container"></div>
+      <div class="modal-footer">
+        <button class="ink-btn active" data-close-modal="modal-seals">归卷</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：踏墨寻鱼卷轴结算页 -->
+  <div class="modal-backdrop" id="modal-gameover">
+    <div class="scroll-modal" role="dialog" aria-labelledby="gameover-title">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>《踏墨寻鱼 · 行游小结》</span>
+        </div>
+      </div>
+      <p style="font-size:14px;color:var(--ink-heavy);line-height:1.6;" id="gameover-verse">
+        竹轮偶触青石阶，抖落囊中一尾春。且拂衣上烟霞色，再展新卷踏歌行。
+      </p>
+      <div class="summary-stats">
+        <div class="stat-card">
+          <div style="font-size:12px;color:var(--ink-heavy);">行游里程</div>
+          <div class="num" id="sum-distance">0 丈</div>
+        </div>
+        <div class="stat-card">
+          <div style="font-size:12px;color:var(--ink-heavy);">吞入锦鲤</div>
+          <div class="num" id="sum-fish">0 尾</div>
+        </div>
+        <div class="stat-card">
+          <div style="font-size:12px;color:var(--ink-heavy);">画卷总评</div>
+          <div class="num" id="sum-score">0</div>
+        </div>
+      </div>
+      <div style="font-size:13px;color:var(--ink-thick);text-align:center;margin-bottom:6px;">
+        最高连击雅号：<strong style="color:var(--cinnabar);" id="sum-best-combo">初试蹄疾</strong>
+        &nbsp;·&nbsp; 历史最高墨分：<strong id="sum-high-score">0</strong>
+      </div>
+      <div class="modal-footer" style="justify-content:center;margin-top:18px;">
+        <button class="ink-btn" id="btn-gameover-export">拓印此卷</button>
+        <button class="ink-btn" id="btn-gameover-zen">转入禅意漫游</button>
+        <button class="ink-btn cinnabar-accent active" id="btn-gameover-retry">再展新卷</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   * 工具数学函数
+   * ========================================================================= */
+  const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const TAU = Math.PI * 2;
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbToCss(rgb, alpha = 1) {
+    const r = Math.round(rgb[0]);
+    const g = Math.round(rgb[1]);
+    const b = Math.round(rgb[2]);
+    return alpha >= 0.999 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+  }
+
+  function lerpRgb(c1, c2, t) {
+    return [
+      c1[0] + (c2[0] - c1[0]) * t,
+      c1[1] + (c2[1] - c1[1]) * t,
+      c1[2] + (c2[2] - c1[2]) * t
+    ];
+  }
+
+  // 平滑伪随机哈希与一维连续噪声（用于连绵山水与自然地形生成）
+  function hash1D(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  function smoothNoise1D(x) {
+    const i = Math.floor(x);
+    const f = x - i;
+    const u = f * f * (3 - 2 * f);
+    return lerp(hash1D(i), hash1D(i + 1), u);
+  }
+
+  /* =========================================================================
+   * 模块一：ThemeManager（五色墨阶、矿物设色、无缝宣纸生成与四大节气平滑过渡）
+   * ========================================================================= */
+  const PALETTE = {
+    INK_SCORCHED: '#121210', // 焦墨
+    INK_THICK:    '#262624', // 浓墨
+    INK_HEAVY:    '#4A4A46', // 重墨
+    INK_LIGHT:    '#8C8B84', // 淡墨
+    INK_CLEAR:    '#C7C5BC', // 清墨
+    CINNABAR:     '#C83E2B', // 朱砂红
+    INDIGO:       '#3B5B6D', // 花青
+    UMBER:        '#9E6240', // 赭石
+    GAMBOGE:      '#D9A441'  // 藤黄
+  };
+
+  const THEMES = {
+    jiangnan: {
+      id: 'jiangnan',
+      name: '烟雨江南',
+      paperLabel: '青灰温润宣',
+      poem: '烟雨江南柳色新，竹轮轻踏碧溪春。长喙一揽银鳞跃，自在沧浪独行人。',
+      paperTop: hexToRgb('#E2E6E4'),
+      paperBot: hexToRgb('#ECEAE1'),
+      mountainFar: hexToRgb('#3B5B6D'),
+      mountainMid: hexToRgb('#596B6F'),
+      foliageTint: hexToRgb('#3F5954'),
+      waterTint: hexToRgb('#3B5B6D'),
+      sunColor: hexToRgb('#D8DDD8'),
+      sunAlpha: 0.48,
+      weatherType: 'rain',
+      mistAlpha: 0.28
+    },
+    zen: {
+      id: 'zen',
+      name: '禅意枯墨',
+      paperLabel: '净白生宣纸',
+      poem: '万壑留白一笔开，枯毫飞白踏风来。无心鸥鹭忘机处，独转竹轮过石苔。',
+      paperTop: hexToRgb('#F3F1E9'),
+      paperBot: hexToRgb('#EAE7DC'),
+      mountainFar: hexToRgb('#8C8B84'),
+      mountainMid: hexToRgb('#4A4A46'),
+      foliageTint: hexToRgb('#262624'),
+      waterTint: hexToRgb('#8C8B84'),
+      sunColor: hexToRgb('#C7C5BC'),
+      sunAlpha: 0.35,
+      weatherType: 'inkleaf',
+      mistAlpha: 0.38
+    },
+    autumn: {
+      id: 'autumn',
+      name: '枫桥秋暮',
+      paperLabel: '暖黄仿古宣',
+      poem: '霜染枫桥暮色殷，残阳如印落寒山。金鳞跃破秋江影，一骑清风渡浅湾。',
+      paperTop: hexToRgb('#EADBC3'),
+      paperBot: hexToRgb('#F1E7D4'),
+      mountainFar: hexToRgb('#7D5C49'),
+      mountainMid: hexToRgb('#5A463B'),
+      foliageTint: hexToRgb('#9E6240'),
+      waterTint: hexToRgb('#7D5C49'),
+      sunColor: hexToRgb('#C83E2B'),
+      sunAlpha: 0.82,
+      weatherType: 'maple',
+      mistAlpha: 0.24
+    },
+    snow: {
+      id: 'snow',
+      name: '踏雪寻梅',
+      paperLabel: '冷青冰雪宣',
+      poem: '千山暮雪玉尘飞，冷月疏枝点绛梅。莫道寒江鱼影少，竹铃摇碎一溪云。',
+      paperTop: hexToRgb('#DCE4E8'),
+      paperBot: hexToRgb('#EDF1F2'),
+      mountainFar: hexToRgb('#546C7A'),
+      mountainMid: hexToRgb('#3E4E57'),
+      foliageTint: hexToRgb('#39464D'),
+      waterTint: hexToRgb('#3B5B6D'),
+      sunColor: hexToRgb('#F7F9FA'),
+      sunAlpha: 0.75,
+      weatherType: 'snow',
+      mistAlpha: 0.34
+    }
+  };
+
+  class ThemeManager {
+    constructor() {
+      this.currentKey = 'jiangnan';
+      this.target = THEMES.jiangnan;
+      this.state = {
+        paperTop: [...THEMES.jiangnan.paperTop],
+        paperBot: [...THEMES.jiangnan.paperBot],
+        mountainFar: [...THEMES.jiangnan.mountainFar],
+        mountainMid: [...THEMES.jiangnan.mountainMid],
+        foliageTint: [...THEMES.jiangnan.foliageTint],
+        waterTint: [...THEMES.jiangnan.waterTint],
+        sunColor: [...THEMES.jiangnan.sunColor],
+        sunAlpha: THEMES.jiangnan.sunAlpha,
+        mistAlpha: THEMES.jiangnan.mistAlpha
+      };
+      this.paperTile = this.createSeamlessXuanTile(512);
+      this.paperPattern = null;
+    }
+
+    // 离屏预生成可无缝平铺的生宣纤维暗纹与微茶渍斑点纹理
+    createSeamlessXuanTile(size) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+
+      ctx.clearRect(0, 0, size, size);
+
+      // 1. 细微茶渍古旧晕斑（9宫格跨边界绘制保证100%无缝平铺）
+      for (let i = 0; i < 26; i++) {
+        const x = hash1D(i * 3.17) * size;
+        const y = hash1D(i * 7.41 + 9) * size;
+        const r = 18 + hash1D(i * 5.23) * 58;
+        const alpha = 0.014 + hash1D(i * 11.3) * 0.022;
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const gx = x + ox * size;
+            const gy = y + oy * size;
+            const grad = ctx.createRadialGradient(gx, gy, r * 0.1, gx, gy, r);
+            grad.addColorStop(0, `rgba(158, 98, 64, ${alpha})`);
+            grad.addColorStop(0.65, `rgba(140, 139, 132, ${alpha * 0.5})`);
+            grad.addColorStop(1, 'rgba(158, 98, 64, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(gx, gy, r, 0, TAU);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 2. 生宣长短植物草木纤维丝缕（同样跨边界无缝包裹）
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 420; i++) {
+        const x = hash1D(i * 13.7 + 1) * size;
+        const y = hash1D(i * 19.3 + 2) * size;
+        const len = 8 + hash1D(i * 23.1) * 26;
+        const ang = hash1D(i * 29.9) * TAU;
+        const bend = (hash1D(i * 37.2) - 0.5) * 9;
+        const isLight = i % 3 === 0;
+        ctx.strokeStyle = isLight
+          ? `rgba(255, 253, 246, ${0.07 + hash1D(i) * 0.08})`
+          : `rgba(74, 74, 70, ${0.028 + hash1D(i * 2) * 0.036})`;
+        ctx.lineWidth = 0.55 + hash1D(i * 41.1) * 0.75;
+
+        const ex = x + Math.cos(ang) * len;
+        const ey = y + Math.sin(ang) * len;
+        const cx = (x + ex) * 0.5 + Math.cos(ang + 1.57) * bend;
+        const cy = (y + ey) * 0.5 + Math.sin(ang + 1.57) * bend;
+
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const dx = ox * size;
+            const dy = oy * size;
+            if (
+              Math.max(x + dx, ex + dx) < -10 ||
+              Math.min(x + dx, ex + dx) > size + 10 ||
+              Math.max(y + dy, ey + dy) < -10 ||
+              Math.min(y + dy, ey + dy) > size + 10
+            ) continue;
+            ctx.beginPath();
+            ctx.moveTo(x + dx, y + dy);
+            ctx.quadraticCurveTo(cx + dx, cy + dy, ex + dx, ey + dy);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 3. 微米级纸纹颗粒点
+      for (let i = 0; i < 900; i++) {
+        const px = hash1D(i * 53.3) * size;
+        const py = hash1D(i * 61.7) * size;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(38,38,36,0.025)' : 'rgba(255,255,250,0.05)';
+        ctx.fillRect(px, py, 1.3, 1.3);
+      }
+
+      return c;
+    }
+
+    setTheme(key) {
+      if (!THEMES[key]) return;
+      this.currentKey = key;
+      this.target = THEMES[key];
+      const poemEl = document.getElementById('colophon-poem');
+      if (poemEl) poemEl.textContent = this.target.poem;
+      const subEl = document.getElementById('theme-sub-label');
+      if (subEl) subEl.textContent = this.target.paperLabel;
+      document.querySelectorAll('.theme-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.theme === key);
+      });
+    }
+
+    update(dt) {
+      const k = clamp(dt * 3.2, 0, 1);
+      const s = this.state;
+      const t = this.target;
+      s.paperTop = lerpRgb(s.paperTop, t.paperTop, k);
+      s.paperBot = lerpRgb(s.paperBot, t.paperBot, k);
+      s.mountainFar = lerpRgb(s.mountainFar, t.mountainFar, k);
+      s.mountainMid = lerpRgb(s.mountainMid, t.mountainMid, k);
+      s.foliageTint = lerpRgb(s.foliageTint, t.foliageTint, k);
+      s.waterTint = lerpRgb(s.waterTint, t.waterTint, k);
+      s.sunColor = lerpRgb(s.sunColor, t.sunColor, k);
+      s.sunAlpha = lerp(s.sunAlpha, t.sunAlpha, k);
+      s.mistAlpha = lerp(s.mistAlpha, t.mistAlpha, k);
+    }
+
+    getPattern(ctx) {
+      if (!this.paperPattern) {
+        this.paperPattern = ctx.createPattern(this.paperTile, 'repeat');
+      }
+      return this.paperPattern;
+    }
+  }
+
+  /* =========================================================================
+   * 模块二：AudioEngine（纯代码 Web Audio API 五声音阶拨弦、铜铃、棘轮与风声）
+   * ========================================================================= */
+  // 传统五声音阶（宫商角徵羽 C D E G A 多八度频率表）
+  const PENTATONIC_HZ = [
+    261.63, 293.66, 329.63, 392.00, 440.00,
+    523.25, 587.33, 659.25, 783.99, 880.00,
+    1046.50, 1174.66, 1318.51
+  ];
+  const GUQIN_BASS_HZ = [65.41, 73.42, 98.00, 110.00, 130.81, 146.83];
+
+  class AudioEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.initialized = false;
+      this.masterGain = null;
+      this.reverbSend = null;
+      this.windGain = null;
+      this.windFilter = null;
+      this.ratchetAccum = 0;
+      this.guqinTimer = 3.5;
+    }
+
+    unlock() {
+      if (this.initialized) {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.initialized = true;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : 0.75;
+      this.masterGain.connect(this.ctx.destination);
+
+      // 简易水墨空谷反馈混响网络（模拟古琴与古筝空间余韵）
+      const delay1 = this.ctx.createDelay(0.5);
+      const delay2 = this.ctx.createDelay(0.5);
+      delay1.delayTime.value = 0.17;
+      delay2.delayTime.value = 0.29;
+      const fb1 = this.ctx.createGain();
+      const fb2 = this.ctx.createGain();
+      fb1.gain.value = 0.34;
+      fb2.gain.value = 0.28;
+      const damp = this.ctx.createBiquadFilter();
+      damp.type = 'lowpass';
+      damp.frequency.value = 2200;
+
+      this.reverbSend = this.ctx.createGain();
+      this.reverbSend.gain.value = 0.32;
+      this.reverbSend.connect(delay1);
+      delay1.connect(damp);
+      damp.connect(fb1);
+      fb1.connect(delay1);
+      damp.connect(delay2);
+      delay2.connect(fb2);
+      fb2.connect(delay2);
+      damp.connect(this.masterGain);
+      delay2.connect(this.masterGain);
+
+      // 动态带通滤波白噪声风声合成器
+      const bufSize = this.ctx.sampleRate * 2;
+      const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this.noiseBuf = noiseBuf;
+
+      const windSrc = this.ctx.createBufferSource();
+      windSrc.buffer = noiseBuf;
+      windSrc.loop = true;
+
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = 'bandpass';
+      this.windFilter.frequency.value = 320;
+      this.windFilter.Q.value = 2.4;
+
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0.001;
+
+      windSrc.connect(this.windFilter);
+      this.windFilter.connect(this.windGain);
+      this.windGain.connect(this.masterGain);
+      windSrc.start();
+    }
+
+    toggleMute() {
+      this.unlock();
+      this.muted = !this.muted;
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.75, this.ctx.currentTime, 0.04);
+      }
+      return this.muted;
+    }
+
+    // 古筝/琵琶五声音阶物理感泛音拨弦（随连击数逐级上行）
+    playPluck(stepIndex = 0, brightness = 1.0, volume = 0.24) {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const idx = clamp(Math.floor(stepIndex), 0, PENTATONIC_HZ.length - 1);
+      const freq = PENTATONIC_HZ[idx];
+
+      // 拨弦瞬态噪声激励（模拟义甲触弦）
+      const burst = this.ctx.createBufferSource();
+      burst.buffer = this.noiseBuf;
+      const burstFilter = this.ctx.createBiquadFilter();
+      burstFilter.type = 'bandpass';
+      burstFilter.frequency.value = freq * 2.5;
+      burstFilter.Q.value = 3.5;
+      const burstGain = this.ctx.createGain();
+      burstGain.gain.setValueAtTime(volume * 0.45, t);
+      burstGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.032);
+      burst.connect(burstFilter);
+      burstFilter.connect(burstGain);
+      burstGain.connect(this.masterGain);
+      burst.start(t);
+      burst.stop(t + 0.035);
+
+      // 主基音三角波 + 二倍频清越泛音
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      osc1.type = 'triangle';
+      osc2.type = 'sine';
+      osc1.frequency.setValueAtTime(freq * 1.006, t);
+      osc1.frequency.exponentialRampToValueAtTime(freq, t + 0.06); // 微弱余韵揉弦
+      osc2.frequency.setValueAtTime(freq * 2.0, t);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(freq * (4.2 * brightness), t);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.35, t + 1.1);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.001, t);
+      env.gain.linearRampToValueAtTime(volume, t + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0008, t + 1.35);
+
+      const g2 = this.ctx.createGain();
+      g2.gain.value = 0.36;
+
+      osc1.connect(lp);
+      osc2.connect(g2);
+      g2.connect(lp);
+      lp.connect(env);
+      env.connect(this.masterGain);
+      env.connect(this.reverbSend);
+
+      osc1.start(t);
+      osc2.start(t);
+      osc1.stop(t + 1.4);
+      osc2.stop(t + 1.4);
+    }
+
+    // 金鲤入囊五声琶音华彩
+    playGoldenArpeggio() {
+      if (!this.initialized || this.muted) return;
+      [4, 6, 7, 9, 10].forEach((noteIdx, i) => {
+        setTimeout(() => this.playPluck(noteIdx, 1.35, 0.22), i * 52);
+      });
+    }
+
+    // 复古双频金属 FM 车铃合成
+    playBell() {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const ringOnce = (offset, amp) => {
+        const st = t + offset;
+        const carrier1 = this.ctx.createOscillator();
+        const carrier2 = this.ctx.createOscillator();
+        const mod = this.ctx.createOscillator();
+        const modGain = this.ctx.createGain();
+
+        carrier1.type = 'sine';
+        carrier2.type = 'sine';
+        mod.type = 'sine';
+
+        carrier1.frequency.setValueAtTime(1568, st);
+        carrier2.frequency.setValueAtTime(2385, st);
+        mod.frequency.setValueAtTime(1568 * 2.41, st); // 非谐波金属泛音比
+        modGain.gain.setValueAtTime(520, st);
+        modGain.gain.exponentialRampToValueAtTime(12, st + 0.45);
+
+        mod.connect(modGain);
+        modGain.connect(carrier1.frequency);
+
+        const env = this.ctx.createGain();
+        env.gain.setValueAtTime(0.001, st);
+        env.gain.linearRampToValueAtTime(amp, st + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0008, st + 1.45);
+
+        carrier1.connect(env);
+        carrier2.connect(env);
+        env.connect(this.masterGain);
+        env.connect(this.reverbSend);
+
+        mod.start(st);
+        carrier1.start(st);
+        carrier2.start(st);
+        mod.stop(st + 1.5);
+        carrier1.stop(st + 1.5);
+        carrier2.stop(st + 1.5);
+      };
+      ringOnce(0, 0.22);
+      ringOnce(0.085, 0.18); // 复古双响车铃“叮铃~”
+    }
+
+    // 单车竹铁棘轮轻响
+    playRatchetTick(speedRatio) {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(950 + speedRatio * 450, t);
+      osc.frequency.exponentialRampToValueAtTime(280, t + 0.014);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.026, t);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.015);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.018);
+    }
+
+    // 水滴与水洼溅水声
+    playSplash(pitchScale = 1.0) {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340 * pitchScale, t);
+      osc.frequency.exponentialRampToValueAtTime(980 * pitchScale, t + 0.075);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.11, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    }
+
+    // 鹈鹕逗弄或颠簸时的滑稽低鸣
+    playPelicanHonk(funny = false) {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(funny ? 185 : 155, t);
+      osc.frequency.linearRampToValueAtTime(funny ? 115 : 195, t + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(92, t + 0.24);
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(460, t);
+      bp.Q.value = 3.2;
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.28);
+    }
+
+    // 吐墨破障/灯笼钟磬音
+    playLanternChime() {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(784, t);
+      const osc2 = this.ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(1174.66, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.2, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 1.6);
+      osc.connect(g);
+      osc2.connect(g);
+      g.connect(this.masterGain);
+      g.connect(this.reverbSend);
+      osc.start(t);
+      osc2.start(t);
+      osc.stop(t + 1.65);
+      osc2.stop(t + 1.65);
+    }
+
+    // 极稀疏空灵古琴低音散音
+    playGuqinBass() {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const freq = GUQIN_BASS_HZ[Math.floor(Math.random() * GUQIN_BASS_HZ.length)];
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 0.992, t);
+      osc.frequency.linearRampToValueAtTime(freq, t + 0.35);
+
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(freq * 3.5, t);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.2, t + 3.2);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0005, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + 3.5);
+
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.masterGain);
+      g.connect(this.reverbSend);
+      osc.start(t);
+      osc.stop(t + 3.6);
+    }
+
+    // 每帧更新动态风声、单车棘轮与偶发古琴散音
+    update(dt, speed, grounded, feverActive) {
+      if (!this.initialized || this.muted) return;
+      const t = this.ctx.currentTime;
+      const normSpeed = clamp(speed / 520, 0, 1.4);
+
+      // 风声频率与音量随真实车速与狂草状态平滑变化
+      const targetFreq = 220 + normSpeed * 680 + (feverActive ? 240 : 0);
+      const targetWindVol = 0.004 + Math.pow(normSpeed, 1.7) * 0.055 + (feverActive ? 0.035 : 0);
+      this.windFilter.frequency.setTargetAtTime(targetFreq, t, 0.08);
+      this.windGain.gain.setTargetAtTime(targetWindVol, t, 0.08);
+
+      // 棘轮踏频咔嗒声
+      if (grounded && speed > 45) {
+        this.ratchetAccum += speed * dt;
+        const stepDist = 44;
+        if (this.ratchetAccum >= stepDist) {
+          this.ratchetAccum %= stepDist;
+          this.playRatchetTick(normSpeed);
+        }
+      }
+
+      // 偶发古琴低音散音
+      this.guqinTimer -= dt;
+      if (this.guqinTimer <= 0) {
+        this.guqinTimer = 5.5 + Math.random() * 6.5;
+        this.playGuqinBass();
+      }
+    }
+  }
+
+  /* =========================================================================
+   * 模块三：IKSolver（严谨鸟类反向踝关节 2-Bone IK 解算器）
+   * =========================================================================
+   * 解剖原理：
+   * 鸟类大腿（股骨 Femur）隐于丰满腹羽内；露于体表上段为胫跗骨 L1，下段为跗跖骨 L2。
+   * 两者交界处为【踝关节 Intertarsal Ankle】，必须朝车尾方向（-X）向后弯折！
+   * 数学推导：
+   * 设腹羽下髋/膝锚点 H=(hx, hy)，脚踏实时坐标 P=(px, py)，方向角 α = atan2(py-hy, px-hx)。
+   * 由余弦定理 cos(β) = (L1² + d² - L2²) / (2·L1·d)，β = arccos(cos(β)) >= 0。
+   * 在屏幕坐标系（+X向右，+Y向下）中，取上段角 θ1 = α + β，
+   * 则叉积 (A - H) × (P - H) = -L1·d·sin(β) < 0，恒保证踝关节顶点 A 位于连线后侧（向后弯折）！
+   */
+  const IKSolver = {
+    solveAvianLeg(hx, hy, px, py, L1, L2) {
+      const dx = px - hx;
+      const dy = py - hy;
+      const rawDist = Math.hypot(dx, dy) || 0.001;
+      const minDist = Math.abs(L1 - L2) + 1.5;
+      const maxDist = L1 + L2 - 0.5;
+      const d = clamp(rawDist, minDist, maxDist);
+
+      const alpha = Math.atan2(dy, dx);
+      const cosBeta = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+      const beta = Math.acos(cosBeta);
+
+      // θ1 = α + β 严格确保鸟类踝关节朝车身后方（-X）反向弯曲
+      const theta1 = alpha + beta;
+      const ax = hx + L1 * Math.cos(theta1);
+      const ay = hy + L1 * Math.sin(theta1);
+
+      // 延伸至真实脚踏目标点，确保带蹼鸟足严丝合缝贴合踏板
+      return {
+        hx, hy,
+        ax, ay,
+        px, py
+      };
+    }
+  };
+
+  /* =========================================================================
+   * 模块四：TerrainSystem（程序化国画长卷地形：青石坡、石拱桥、水洼倒影、断桥溪涧、虚墨风桥）
+   * ========================================================================= */
+  class TerrainSystem {
+    constructor() {
+      this.chunkSize = 980;
+      this.chunks = new Map();
+      this.inkBridges = []; // 玩家滑动绘制的「虚墨风桥」
+    }
+
+    reset() {
+      this.chunks.clear();
+      this.inkBridges = [];
+    }
+
+    // 按区块确定性生成地貌特征（桥、水洼、断桥溪涧、顺逆风带）
+    getChunk(idx) {
+      if (this.chunks.has(idx)) return this.chunks.get(idx);
+      const startX = idx * this.chunkSize;
+      const r = hash1D(idx * 17.31 + 5.7);
+      let type = 'slope'; // 默认青石缓坡
+      if (idx <= 0) {
+        type = idx === 0 ? 'puddle' : 'slope';
+      } else if (r < 0.27) {
+        type = 'arch_bridge'; // 江南隆起石拱桥
+      } else if (r < 0.50) {
+        type = 'chasm';       // 断桥溪涧（需跳跃展翅滑翔或画虚墨风桥）
+      } else if (r < 0.76) {
+        type = 'puddle';      // 映照淡墨倒影的浅水洼
+      }
+
+      const windSeed = hash1D(idx * 43.9 + 2.1);
+      let wind = 0; // >0 顺风墨带, <0 逆风落叶
+      if (idx > 0 && windSeed > 0.68) wind = 115;
+      else if (idx > 1 && windSeed < 0.22) wind = -95;
+
+      const chunk = {
+        idx,
+        startX,
+        endX: startX + this.chunkSize,
+        type,
+        wind,
+        bridgeCenter: startX + this.chunkSize * 0.52,
+        bridgeHalfW: 195,
+        chasmStart: startX + 360,
+        chasmEnd: startX + 595, // 235px 宽溪涧，展翅滑翔轻松飞跃
+        puddleStart: startX + 260,
+        puddleEnd: startX + 680,
+        spawnedEntities: false
+      };
+      this.chunks.set(idx, chunk);
+      return chunk;
+    }
+
+    // 基础连续山水起伏曲线（基准地面高度相对于屏幕底部偏移）
+    getBaseCurveY(wx, groundBaseY) {
+      const n1 = Math.sin(wx * 0.0021) * 28;
+      const n2 = Math.sin(wx * 0.0053 + 1.3) * 14;
+      const n3 = (smoothNoise1D(wx * 0.0014) - 0.5) * 45;
+      return groundBaseY + n1 + n2 + n3;
+    }
+
+    // 查询世界 X 处的精确地形信息（高度、是否断涧、是否水洼、是否石桥、风速）
+    sample(wx, groundBaseY) {
+      const idx = Math.floor(wx / this.chunkSize);
+      const chunk = this.getChunk(idx);
+      let y = this.getBaseCurveY(wx, groundBaseY);
+      let isChasm = false;
+      let isPuddle = false;
+      let isBridge = false;
+
+      if (chunk.type === 'arch_bridge') {
+        const dx = wx - chunk.bridgeCenter;
+        if (Math.abs(dx) <= chunk.bridgeHalfW) {
+          isBridge = true;
+          const u = dx / chunk.bridgeHalfW; // [-1, 1]
+          const archLift = Math.cos(u * Math.PI * 0.5);
+          y -= archLift * archLift * 74; // 圆润石拱桥隆起
+        }
+      } else if (chunk.type === 'chasm') {
+        // 断桥两侧引桥微微抬升，中间断开为溪涧
+        const rampL = chunk.chasmStart - wx;
+        const rampR = wx - chunk.chasmEnd;
+        if (rampL >= 0 && rampL < 120) {
+          y -= (1 - rampL / 120) * 22;
+        } else if (rampR >= 0 && rampR < 120) {
+          y -= (1 - rampR / 120) * 18;
+        } else if (wx > chunk.chasmStart && wx < chunk.chasmEnd) {
+          isChasm = true;
+        }
+      } else if (chunk.type === 'puddle') {
+        if (wx >= chunk.puddleStart && wx <= chunk.puddleEnd) {
+          // 浅水洼略微平缓微凹，形成水平镜面与涟漪
+          const mid = (chunk.puddleStart + chunk.puddleEnd) * 0.5;
+          const flatY = this.getBaseCurveY(mid, groundBaseY) + 6;
+          const u = Math.abs(wx - mid) / ((chunk.puddleEnd - chunk.puddleStart) * 0.5);
+          const blend = clamp(1 - Math.pow(u, 3), 0, 1);
+          y = lerp(y, flatY, blend);
+          if (u < 0.92) isPuddle = true;
+        }
+      }
+
+      return {
+        y,
+        waterY: groundBaseY + 62,
+        isChasm,
+        isPuddle,
+        isBridge,
+        wind: chunk.wind,
+        chunk
+      };
+    }
+
+    // 检测主角是否骑上了玩家手绘的「虚墨风桥」
+    sampleInkBridge(wx, currentBottomY, vy) {
+      if (vy < -40) return null; // 正在猛烈向上起跳时不吸附
+      for (let i = 0; i < this.inkBridges.length; i++) {
+        const br = this.inkBridges[i];
+        if (br.life <= 0 || br.pts.length < 2) continue;
+        if (wx < br.minX - 10 || wx > br.maxX + 10) continue;
+        for (let j = 0; j < br.pts.length - 1; j++) {
+          const p1 = br.pts[j];
+          const p2 = br.pts[j + 1];
+          const minSegX = Math.min(p1.x, p2.x);
+          const maxSegX = Math.max(p1.x, p2.x);
+          if (wx >= minSegX && wx <= maxSegX && Math.abs(p2.x - p1.x) > 0.5) {
+            const t = (wx - p1.x) / (p2.x - p1.x);
+            const by = lerp(p1.y, p2.y, t);
+            if (Math.abs(currentBottomY - by) <= 26) {
+              const slope = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+              return { y: by, slope, bridge: br };
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    addInkBridge(points) {
+      if (points.length < 2) return;
+      // 确保按从左往右排序以便平滑骑行支持反画或顺画
+      const sorted = points[0].x <= points[points.length - 1].x ? points : [...points].reverse();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (const p of sorted) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+      }
+      this.inkBridges.push({
+        pts: sorted,
+        minX,
+        maxX,
+        life: 5.5,
+        maxLife: 5.5
+      });
+    }
+
+    update(dt, camX) {
+      for (let i = this.inkBridges.length - 1; i >= 0; i--) {
+        this.inkBridges[i].life -= dt;
+        if (this.inkBridges[i].life <= 0) {
+          this.inkBridges.splice(i, 1);
+        }
+      }
+      // 回收远后方已滚出画卷的地形块
+      const minIdx = Math.floor((camX - 1600) / this.chunkSize);
+      for (const key of this.chunks.keys()) {
+        if (key < minIdx) this.chunks.delete(key);
+      }
+    }
+  }
+
+  /* =========================================================================
+   * 模块五：ParticleSystem（飞墨墨滴、干笔速度线、水洼水花、湿宣水墨径向晕染、点墨红梅、四季落雪雨丝）
+   * ========================================================================= */
+  class ParticleSystem {
+    constructor() {
+      this.inkDrops = [];      // 车轮飞墨、水花、黑羽、速度线
+      this.inkBlooms = [];     // 墨滴落入湿宣纸的径向渗透扩散动画
+      this.plumBlossoms = [];  // 玩家点击空白绽放的水墨梅花/水面涟漪
+      this.bellRipples = [];   // 鸣铃水墨声波涟漪
+      this.floatTexts = [];    // 书法浮字（绝技·独轮行 等）
+      this.weather = [];       // 雨丝、枯叶、红枫、飞雪
+      this.fgLeaves = [];      // 第5层：高速掠过镜头边缘的前景虚化墨竹叶
+    }
+
+    initWeather(w, h) {
+      this.weather = [];
+      for (let i = 0; i < 65; i++) {
+        this.weather.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 2 + Math.random() * 4.5,
+          speedX: -40 - Math.random() * 70,
+          speedY: 70 + Math.random() * 140,
+          rot: Math.random() * TAU,
+          rotSpd: (Math.random() - 0.5) * 3.5,
+          seed: Math.random()
+        });
+      }
+      this.fgLeaves = [];
+      for (let i = 0; i < 6; i++) {
+        this.fgLeaves.push({
+          x: Math.random() * w * 1.5,
+          y: (i % 2 === 0 ? 0.06 : 0.88) * h + (Math.random() - 0.5) * 60,
+          scale: 0.85 + Math.random() * 0.7,
+          rot: Math.random() * TAU
+        });
+      }
+    }
+
+    // 湿宣纸水墨径向毛细渗透动画（多瓣不规则毛边晕开）
+    spawnInkBloom(wx, wy, color = PALETTE.INK_THICK, maxR = 46) {
+      const lobes = [];
+      const count = 14;
+      for (let i = 0; i < count; i++) {
+        lobes.push(0.76 + Math.random() * 0.48);
+      }
+      this.inkBlooms.push({
+        wx, wy,
+        r: 4,
+        maxR,
+        color,
+        alpha: 0.56,
+        life: 0,
+        duration: 1.05,
+        lobes
+      });
+    }
+
+    // 点击空白处：点墨成梅 或 点水成漪
+    spawnClickArt(wx, wy, isWater) {
+      if (isWater) {
+        this.plumBlossoms.push({
+          type: 'ripple',
+          wx, wy,
+          life: 0,
+          duration: 1.6
+        });
+      } else {
+        const petals = [];
+        const branchAng = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.2;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * TAU + Math.random() * 0.25;
+          petals.push({ a, r: 7 + Math.random() * 3.5 });
+        }
+        this.plumBlossoms.push({
+          type: 'plum',
+          wx, wy,
+          branchAng,
+          petals,
+          life: 0,
+          duration: 7.5
+        });
+        this.spawnInkBloom(wx, wy, PALETTE.CINNABAR, 28);
+      }
+    }
+
+    // 车轮疾行飞墨与干笔速度线 / 狂草车辙
+    spawnWheelSpray(wx, wy, bikeSpeed, isPuddle, isFever) {
+      if (isPuddle) {
+        for (let i = 0; i < 2; i++) {
+          this.inkDrops.push({
+            kind: 'splash',
+            wx: wx + (Math.random() - 0.5) * 12,
+            wy: wy - 2,
+            vx: -bikeSpeed * (0.25 + Math.random() * 0.3),
+            vy: -75 - Math.random() * 95,
+            r: 2 + Math.random() * 3.2,
+            color: PALETTE.INDIGO,
+            life: 0.48,
+            maxLife: 0.48,
+            gravity: 340
+          });
+        }
+        return;
+      }
+
+      this.inkDrops.push({
+        kind: isFever ? 'cursive' : 'drop',
+        wx,
+        wy: wy - 2,
+        vx: -bikeSpeed * (0.22 + Math.random() * 0.26),
+        vy: -35 - Math.random() * 75,
+        r: isFever ? (3.5 + Math.random() * 5.5) : (1.6 + Math.random() * 3.2),
+        color: isFever && Math.random() < 0.28 ? PALETTE.CINNABAR : PALETTE.INK_SCORCHED,
+        life: isFever ? 0.65 : 0.44,
+        maxLife: isFever ? 0.65 : 0.44,
+        gravity: 260
+      });
+
+      if (bikeSpeed > 260 && Math.random() < 0.55) {
+        this.inkDrops.push({
+          kind: 'speedline',
+          wx: wx - 10,
+          wy: wy - 8 - Math.random() * 44,
+          vx: -bikeSpeed * 0.7,
+          vy: 0,
+          len: 24 + Math.random() * 42,
+          color: isFever ? PALETTE.INK_SCORCHED : PALETTE.INK_LIGHT,
+          life: 0.26,
+          maxLife: 0.26,
+          gravity: 0
+        });
+      }
+    }
+
+    // 落地淡墨尘雾或水花
+    spawnLandingSplash(wx, wy, isWater) {
+      const count = isWater ? 14 : 10;
+      for (let i = 0; i < count; i++) {
+        const ang = -Math.PI * (0.12 + 0.76 * (i / count));
+        const spd = 65 + Math.random() * 115;
+        this.inkDrops.push({
+          kind: isWater ? 'splash' : 'dust',
+          wx,
+          wy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          r: isWater ? (2.4 + Math.random() * 3.2) : (5 + Math.random() * 7),
+          color: isWater ? PALETTE.INDIGO : PALETTE.INK_LIGHT,
+          life: 0.55,
+          maxLife: 0.55,
+          gravity: isWater ? 320 : 60
+        });
+      }
+      this.spawnInkBloom(wx, wy, isWater ? PALETTE.INDIGO : PALETTE.INK_LIGHT, 34);
+    }
+
+    // 击散墨鸦飘落黑羽
+    spawnCrowFeathers(wx, wy) {
+      this.spawnInkBloom(wx, wy, PALETTE.INK_SCORCHED, 52);
+      for (let i = 0; i < 9; i++) {
+        this.inkDrops.push({
+          kind: 'feather',
+          wx,
+          wy,
+          vx: (Math.random() - 0.5) * 150,
+          vy: -40 - Math.random() * 90,
+          r: 7 + Math.random() * 5,
+          rot: Math.random() * TAU,
+          rotSpd: (Math.random() - 0.5) * 6,
+          color: PALETTE.INK_SCORCHED,
+          life: 1.35,
+          maxLife: 1.35,
+          gravity: 85
+        });
+      }
+    }
+
+    spawnBellRipple(wx, wy) {
+      this.bellRipples.push({
+        wx, wy,
+        r: 16,
+        maxR: 290,
+        life: 0,
+        duration: 0.78
+      });
+    }
+
+    spawnFloatText(wx, wy, text, color = PALETTE.INK_SCORCHED, size = 20) {
+      this.floatTexts.push({
+        wx, wy,
+        text,
+        color,
+        size,
+        life: 0,
+        duration: 1.25
+      });
+    }
+
+    update(dt, w, h, bikeSpeed, wind) {
+      for (let i = this.inkDrops.length - 1; i >= 0; i--) {
+        const p = this.inkDrops[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          this.inkDrops.splice(i, 1);
+          continue;
+        }
+        p.vy += p.gravity * dt;
+        if (p.kind === 'feather') {
+          p.vx *= 0.96;
+          p.vy = Math.min(p.vy, 65);
+          p.rot += p.rotSpd * dt;
+        }
+        p.wx += p.vx * dt;
+        p.wy += p.vy * dt;
+      }
+
+      for (let i = this.inkBlooms.length - 1; i >= 0; i--) {
+        const b = this.inkBlooms[i];
+        b.life += dt;
+        if (b.life >= b.duration) {
+          this.inkBlooms.splice(i, 1);
+          continue;
+        }
+        const u = b.life / b.duration;
+        b.r = lerp(4, b.maxR, 1 - Math.pow(1 - u, 3));
+      }
+
+      for (let i = this.plumBlossoms.length - 1; i >= 0; i--) {
+        const m = this.plumBlossoms[i];
+        m.life += dt;
+        if (m.life >= m.duration) {
+          this.plumBlossoms.splice(i, 1);
+        }
+      }
+
+      for (let i = this.bellRipples.length - 1; i >= 0; i--) {
+        const rp = this.bellRipples[i];
+        rp.life += dt;
+        if (rp.life >= rp.duration) {
+          this.bellRipples.splice(i, 1);
+          continue;
+        }
+        const u = rp.life / rp.duration;
+        rp.r = lerp(16, rp.maxR, 1 - Math.pow(1 - u, 2.4));
+      }
+
+      for (let i = this.floatTexts.length - 1; i >= 0; i--) {
+        const ft = this.floatTexts[i];
+        ft.life += dt;
+        ft.wy -= 34 * dt;
+        if (ft.life >= ft.duration) {
+          this.floatTexts.splice(i, 1);
+        }
+      }
+
+      // 季节天气粒子循环
+      for (const wp of this.weather) {
+        wp.x += (wp.speedX - bikeSpeed * 0.35 + wind * 0.6) * dt;
+        wp.y += wp.speedY * dt;
+        wp.rot += wp.rotSpd * dt;
+        if (wp.y > h + 20) {
+          wp.y = -15;
+          wp.x = Math.random() * (w + 220);
+        }
+        if (wp.x < -40) wp.x += w + 80;
+        if (wp.x > w + 60) wp.x -= w + 80;
+      }
+
+      // 第5层前景虚化竹叶高速掠过
+      for (const fl of this.fgLeaves) {
+        fl.x -= (bikeSpeed * 1.55 + 45) * dt;
+        fl.rot += 0.35 * dt;
+        if (fl.x < -160) {
+          fl.x = w + 160 + Math.random() * 450;
+          fl.y = (Math.random() < 0.5 ? 0.08 : 0.88) * h + (Math.random() - 0.5) * 55;
+        }
+      }
+    }
+
+    // 绘制世界层水墨晕染与点墨红梅（在 stage-canvas 上渲染）
+    drawStageEffects(ctx, camX, camY) {
+      // 1. 湿宣水墨径向晕染扩散
+      for (const b of this.inkBlooms) {
+        const sx = b.wx - camX;
+        const sy = b.wy - camY;
+        const u = b.life / b.duration;
+        const alpha = (1 - u) * b.alpha;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.fillStyle = b.color;
+        ctx.globalAlpha = alpha * 0.45;
+        ctx.beginPath();
+        const n = b.lobes.length;
+        for (let i = 0; i <= n; i++) {
+          const ang = (i / n) * TAU;
+          const rad = b.r * b.lobes[i % n];
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 墨晕边缘水痕毛圈
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = alpha * 0.78;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. 点墨红梅与水墨涟漪
+      for (const m of this.plumBlossoms) {
+        const sx = m.wx - camX;
+        const sy = m.wy - camY;
+        if (sx < -120 || sx > ctx.canvas.width + 120) continue;
+        const fade = m.life < 0.25 ? m.life / 0.25 : clamp((m.duration - m.life) / 1.2, 0, 1);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.globalAlpha = fade;
+        if (m.type === 'ripple') {
+          const u = m.life / m.duration;
+          for (let k = 0; k < 2; k++) {
+            const rr = (u * 58) + k * 14;
+            ctx.strokeStyle = PALETTE.INDIGO;
+            ctx.lineWidth = 1.6 - k * 0.5;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rr, rr * 0.34, 0, 0, TAU);
+            ctx.stroke();
+          }
+        } else {
+          // 焦墨折枝 + 五瓣朱砂点梅 + 藤黄花蕊
+          const grow = clamp(m.life / 0.22, 0, 1);
+          ctx.scale(grow, grow);
+          ctx.strokeStyle = PALETTE.INK_SCORCHED;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-Math.cos(m.branchAng) * 26, -Math.sin(m.branchAng) * 26 + 12);
+          ctx.quadraticCurveTo(-4, 5, 0, 0);
+          ctx.stroke();
+
+          for (const pt of m.petals) {
+            const px = Math.cos(pt.a) * 8.5;
+            const py = Math.sin(pt.a) * 8.5;
+            ctx.fillStyle = PALETTE.CINNABAR;
+            ctx.beginPath();
+            ctx.arc(px, py, pt.r * 0.62, 0, TAU);
+            ctx.fill();
+          }
+          ctx.fillStyle = PALETTE.GAMBOGE;
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.8, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 绘制前景层（fg-canvas）：飞墨、黑羽、声波涟漪、天气粒子、前景虚化竹叶与书法浮字
+    drawForeground(ctx, w, h, camX, camY, weatherType, feverActive) {
+      ctx.clearRect(0, 0, w, h);
+
+      // 1. 飞墨、水花、尘雾、黑羽与速度线
+      for (const p of this.inkDrops) {
+        const sx = p.wx - camX;
+        const sy = p.wy - camY;
+        const alpha = clamp(p.life / p.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (p.kind === 'speedline') {
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - p.len, sy);
+          ctx.stroke();
+        } else if (p.kind === 'feather') {
+          ctx.translate(sx, sy);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r, p.r * 0.32, 0, 0, TAU);
+          ctx.fill();
+        } else if (p.kind === 'dust') {
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = alpha * 0.36;
+          ctx.beginPath();
+          ctx.arc(sx, sy, p.r * (1.5 - alpha * 0.5), 0, TAU);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(sx, sy, p.r, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 2. 鸣铃水墨声波涟漪
+      for (const rp of this.bellRipples) {
+        const sx = rp.wx - camX;
+        const sy = rp.wy - camY;
+        const u = rp.life / rp.duration;
+        ctx.save();
+        ctx.globalAlpha = (1 - u) * 0.72;
+        ctx.strokeStyle = PALETTE.INK_THICK;
+        ctx.lineWidth = 2.6 * (1 - u * 0.6);
+        ctx.setLineDash([14, 7, 4, 7]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, rp.r, 0, TAU);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.CINNABAR;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, rp.r * 0.82, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. 四大意境天气粒子
+      ctx.save();
+      for (const wp of this.weather) {
+        if (weatherType === 'rain') {
+          ctx.strokeStyle = 'rgba(59, 91, 109, 0.34)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(wp.x, wp.y);
+          ctx.lineTo(wp.x - 9, wp.y + 22);
+          ctx.stroke();
+        } else if (weatherType === 'snow') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+          ctx.beginPath();
+          ctx.arc(wp.x + Math.sin(wp.y * 0.03 + wp.seed * 6) * 10, wp.y, wp.size * 0.72, 0, TAU);
+          ctx.fill();
+        } else if (weatherType === 'maple') {
+          ctx.save();
+          ctx.translate(wp.x, wp.y);
+          ctx.rotate(wp.rot);
+          ctx.fillStyle = wp.seed > 0.45 ? 'rgba(200, 62, 43, 0.74)' : 'rgba(158, 98, 64, 0.72)';
+          ctx.beginPath();
+          ctx.moveTo(0, -wp.size * 1.4);
+          ctx.lineTo(wp.size * 1.1, 0);
+          ctx.lineTo(0, wp.size * 1.3);
+          ctx.lineTo(-wp.size * 1.1, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else {
+          // 禅意枯墨零星墨叶
+          if (wp.seed < 0.32) {
+            ctx.save();
+            ctx.translate(wp.x, wp.y);
+            ctx.rotate(wp.rot);
+            ctx.fillStyle = 'rgba(38, 38, 36, 0.48)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, wp.size * 1.4, wp.size * 0.45, 0, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+      ctx.restore();
+
+      // 4. 第5层：镜头边缘高速虚化墨竹叶视差层
+      for (const fl of this.fgLeaves) {
+        ctx.save();
+        ctx.translate(fl.x, fl.y);
+        ctx.rotate(fl.rot);
+        ctx.scale(fl.scale, fl.scale);
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = PALETTE.INK_SCORCHED;
+        ctx.beginPath();
+        ctx.moveTo(-48, 0);
+        ctx.quadraticCurveTo(0, -16, 52, 0);
+        ctx.quadraticCurveTo(0, 14, -48, 0);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-20, 10);
+        ctx.quadraticCurveTo(18, 2, 58, 22);
+        ctx.quadraticCurveTo(12, 22, -20, 10);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 5. 狂草·疾行飞墨状态四周焦墨飞白笔锋与张力气场
+      if (feverActive) {
+        ctx.save();
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
+        grad.addColorStop(0, 'rgba(18, 18, 16, 0)');
+        grad.addColorStop(1, 'rgba(18, 18, 16, 0.24)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        for (let i = 0; i < 12; i++) {
+          const band = i % 2 === 0 ? (0.04 + (i % 6) * 0.025) : (0.84 + (i % 6) * 0.024);
+          const ly = band * h;
+          const rawX = ((i * 223 - performance.now() * 1.65) % (w + 340));
+          const xPos = rawX < 0 ? rawX + w + 340 : rawX;
+          const len = 85 + (i % 4) * 38;
+          ctx.fillStyle = i % 5 === 0 ? 'rgba(200, 62, 43, 0.28)' : 'rgba(18, 18, 16, 0.28)';
+          ctx.beginPath();
+          ctx.moveTo(xPos, ly);
+          ctx.lineTo(xPos - len, ly - 1.8);
+          ctx.lineTo(xPos - len * 1.15, ly);
+          ctx.lineTo(xPos - len, ly + 1.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 6. 书法浮字动画
+      ctx.save();
+      ctx.textAlign = 'center';
+      for (const ft of this.floatTexts) {
+        const sx = ft.wx - camX;
+        const sy = ft.wy - camY;
+        const u = ft.life / ft.duration;
+        const alpha = u < 0.15 ? u / 0.15 : 1 - Math.pow((u - 0.15) / 0.85, 1.6);
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        ctx.font = `700 ${ft.size}px "STKaiti", "KaiTi", "Noto Serif CJK SC", serif`;
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, sx, sy);
+      }
+      ctx.restore();
+    }
+  }
+
+  /* =========================================================================
+   * 模块六：PelicanEntity（水墨竹节单车动力学、2-Bone IK 踩踏、二阶弹簧大喉囊、Verlet 流苏）
+   * ========================================================================= */
+  class VerletRibbon {
+    constructor(nodeCount, segLen) {
+      this.nodes = [];
+      this.segLen = segLen;
+      for (let i = 0; i < nodeCount; i++) {
+        this.nodes.push({ x: 0, y: i * segLen, ox: 0, oy: i * segLen });
+      }
+    }
+
+    resetAt(wx, wy) {
+      for (let i = 0; i < this.nodes.length; i++) {
+        const n = this.nodes[i];
+        n.x = n.ox = wx - i * this.segLen;
+        n.y = n.oy = wy + i * 2;
+      }
+    }
+
+    update(dt, anchorWX, anchorWY, windVX, time) {
+      const damping = 0.90;
+      const gravity = 560;
+      const n0 = this.nodes[0];
+      // 若锚点发生大跨度瞬移（如窗口尺寸切换或落涧复位），平滑重置链条防止倒竖
+      if (Math.hypot(anchorWX - n0.x, anchorWY - n0.y) > 95) {
+        this.resetAt(anchorWX, anchorWY);
+        return;
+      }
+      n0.x = n0.ox = anchorWX;
+      n0.y = n0.oy = anchorWY;
+
+      for (let i = 1; i < this.nodes.length; i++) {
+        const n = this.nodes[i];
+        const vx = clamp((n.x - n.ox) * damping, -22, 22);
+        const vy = clamp((n.y - n.oy) * damping * 0.88, -14, 18);
+        n.ox = n.x;
+        n.oy = n.y;
+        const flutter = Math.sin(time * 9.5 + i * 1.15) * 135;
+        n.x += vx + windVX * 3.1 * dt * dt;
+        n.y += vy + (gravity + flutter) * dt * dt;
+      }
+
+      // 4次距离约束松弛迭代，保证流苏柔顺不断裂
+      for (let iter = 0; iter < 4; iter++) {
+        n0.x = anchorWX;
+        n0.y = anchorWY;
+        for (let i = 0; i < this.nodes.length - 1; i++) {
+          const a = this.nodes[i];
+          const b = this.nodes[i + 1];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 0.001;
+          const diff = (dist - this.segLen) / dist;
+          if (i === 0) {
+            b.x -= dx * diff;
+            b.y -= dy * diff;
+          } else {
+            a.x += dx * diff * 0.5;
+            a.y += dy * diff * 0.5;
+            b.x -= dx * diff * 0.5;
+            b.y -= dy * diff * 0.5;
+          }
+        }
+      }
+    }
+  }
+
+  class PelicanEntity {
+    constructor() {
+      this.WHEEL_R = 26;
+      this.WHEELBASE = 96;
+      this.CRANK_X = -6;
+      this.CRANK_Y = -25;
+      this.CRANK_R = 13.5;
+
+      // SVG 骨骼节点缓存（避免每帧 DOM 查询开销）
+      this.dom = {
+        svg: document.getElementById('actor-svg'),
+        filterRoot: document.getElementById('actor-filter-root'),
+        rig: document.getElementById('svg-bike-rig'),
+        rearSpokes: document.getElementById('svg-rear-spokes'),
+        frontSpokes: document.getElementById('svg-front-spokes'),
+        frontWheel: document.getElementById('svg-front-wheel'),
+        frameTubes: document.getElementById('svg-frame-tubes'),
+        frameHighlight: document.getElementById('svg-frame-highlight'),
+        bambooNodes: document.getElementById('svg-bamboo-nodes'),
+        frontFork: document.getElementById('svg-front-fork'),
+        handlebar: document.getElementById('svg-handlebar'),
+        bikeBell: document.getElementById('svg-bike-bell'),
+
+        farWing: document.getElementById('svg-far-wing'),
+        farCrank: document.getElementById('svg-far-crank'),
+        farTibio: document.getElementById('svg-far-tibio'),
+        farTarso: document.getElementById('svg-far-tarso'),
+        farFoot: document.getElementById('svg-far-foot'),
+        farPedal: document.getElementById('svg-far-pedal'),
+
+        nearCrank: document.getElementById('svg-near-crank'),
+        nearTibio: document.getElementById('svg-near-tibio'),
+        nearTarso: document.getElementById('svg-near-tarso'),
+        nearFoot: document.getElementById('svg-near-foot'),
+        nearPedal: document.getElementById('svg-near-pedal'),
+        nearWing: document.getElementById('svg-near-wing'),
+        nearWingFeathers: document.getElementById('svg-near-wing-feathers'),
+
+        tailFeathers: document.getElementById('svg-tail-feathers'),
+        torso: document.getElementById('svg-torso'),
+        torsoWash: document.getElementById('svg-torso-wash'),
+        backInk: document.getElementById('svg-back-ink'),
+        neck: document.getElementById('svg-neck'),
+        crest: document.getElementById('svg-crest'),
+        pouch: document.getElementById('svg-pouch'),
+        pouchWash: document.getElementById('svg-pouch-wash'),
+        pouchFishtail: document.getElementById('svg-pouch-fishtail'),
+        lowerBeak: document.getElementById('svg-lower-beak'),
+        upperBeak: document.getElementById('svg-upper-beak'),
+        beakHook: document.getElementById('svg-beak-hook'),
+        eyeRing: document.getElementById('svg-eye-ring'),
+        eyePupil: document.getElementById('svg-eye-pupil'),
+        eyeBlink: document.getElementById('svg-eye-blink'),
+
+        frontTasselCord: document.getElementById('svg-front-tassel-cord'),
+        frontTasselFringe: document.getElementById('svg-front-tassel-fringe'),
+        rearTasselCord: document.getElementById('svg-rear-tassel-cord'),
+        rearTasselFringe: document.getElementById('svg-rear-tassel-fringe')
+      };
+
+      this.frontTassel = new VerletRibbon(7, 6.2);
+      this.rearTassel = new VerletRibbon(7, 5.8);
+      this.reset(200, 420);
+    }
+
+    reset(wx, wy) {
+      this.wx = wx;
+      this.wy = wy;
+      this.vx = 185;
+      this.vy = 0;
+      this.grounded = true;
+      this.onInkBridge = false;
+      this.coyoteTimer = 0;
+      this.gliding = false;
+      this.glideFlapPhase = 0;
+
+      // 车轮与曲柄旋转角
+      this.wheelAngle = 0;
+      this.crankAngle = 0;
+
+      // 车身姿态角（坡度 + 翘头 Wheelie + 空中微调）
+      this.slopeAngle = 0;
+      this.wheelieAngle = 0; // 正值代表抬前轮角度（弧度）
+      this.wheelieVel = 0;
+      this.wheelieHoldTime = 0;
+      this.airPitch = 0;
+      this.totalAngle = 0;
+
+      // 前叉二阶弹簧避震
+      this.forkComp = 0;
+      this.forkVel = 0;
+
+      // 二阶弹簧阻尼大喉囊物理状态
+      this.pouchFish = 0;
+      this.pouchSag = 12;
+      this.pouchSagVel = 0;
+      this.pouchSwing = 0;
+      this.pouchSwingVel = 0;
+
+      // 张喙吞鲤、逗弄眨眼与踉跄颠簸状态
+      this.mouthOpenTimer = 0;
+      this.mouthAngle = 0;
+      this.neckThrust = 0;
+      this.petTimer = 0;
+      this.blinkTimer = 2.4;
+      this.stumbleTimer = 0;
+      this.invulnTimer = 0;
+
+      // 缓存最新关键坐标供水洼倒影与碰撞检测使用
+      this.beakTipWorld = { x: wx + 80, y: wy - 115 };
+      this.headWorld = { x: wx + 35, y: wy - 125 };
+
+      this.frontTassel.resetAt(wx + 32, wy - 82);
+      this.rearTassel.resetAt(wx - 58, wy - 56);
+    }
+
+    triggerCatch() {
+      this.mouthOpenTimer = 0.52;
+    }
+
+    triggerPet() {
+      this.petTimer = 0.95;
+      this.pouchSagVel += 95;
+    }
+
+    triggerStumble() {
+      this.stumbleTimer = 0.72;
+      this.invulnTimer = 1.4;
+      this.vy = -155;
+      this.grounded = false;
+      this.forkVel += 180;
+      this.pouchSagVel += 210;
+    }
+
+    update(dt, time, input, terrain, groundBaseY, cruiseScale, feverActive, particles, audio) {
+      const prevVY = this.vy;
+      const prevVX = this.vx;
+      const prevGrounded = this.grounded;
+
+      // 1. 采样前后轮下方地形
+      const sampleMid = terrain.sample(this.wx, groundBaseY);
+      const sampleRear = terrain.sample(this.wx - 44, groundBaseY);
+      const sampleFront = terrain.sample(this.wx + 44, groundBaseY);
+
+      // 地形切线坡度角
+      const targetSlope = (!sampleRear.isChasm && !sampleFront.isChasm)
+        ? clamp(Math.atan2(sampleFront.y - sampleRear.y, 88), -0.52, 0.52)
+        : 0;
+
+      // 2. 水平速度动力学（踏频控制、上下坡重力分量、顺风/逆风、狂草爆发）
+      const baseTargetV = 215 * cruiseScale;
+      let targetV = baseTargetV;
+      if (feverActive) {
+        targetV = 475;
+      } else if (input.accel && !input.brake) {
+        targetV = 345 * cruiseScale;
+      } else if (input.brake && !input.accel) {
+        targetV = 85 * cruiseScale;
+      } else if (input.accel && input.brake) {
+        // A+D 同时按住：微加速配合后拉车把施展「孤轮翘头」
+        targetV = 235 * cruiseScale;
+      }
+
+      // 坡度阻力与顺逆风影响
+      const slopeAccel = this.grounded ? -Math.sin(this.slopeAngle) * 280 : 0;
+      const windAccel = sampleMid.wind * 0.65;
+      this.vx = lerp(this.vx, targetV, clamp(dt * (feverActive ? 5.5 : 2.6), 0, 1));
+      this.vx = clamp(this.vx + (slopeAccel + windAccel) * dt, 65, feverActive ? 520 : 420);
+      if (this.stumbleTimer > 0) {
+        this.vx = Math.max(80, this.vx * 0.94);
+      }
+
+      this.wx += this.vx * dt;
+
+      // 3. 车轮线速度严格换算旋转角 Δφ = v·dt / R，带动曲柄旋转
+      this.wheelAngle += (this.vx * dt) / this.WHEEL_R;
+      const pedalingRate = (this.grounded || input.accel) ? (this.vx / (this.WHEEL_R * 2.15)) : 1.1;
+      this.crankAngle = (this.crankAngle + pedalingRate * dt) % TAU;
+
+      // 4. 跳跃（含 0.14s 土狼时间 Coyote Time）与展翅低重力滑翔
+      if (this.grounded) {
+        this.coyoteTimer = 0.14;
+        this.gliding = false;
+      } else {
+        this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      }
+
+      if (input.jumpJustPressed && this.coyoteTimer > 0) {
+        this.vy = -455;
+        this.grounded = false;
+        this.onInkBridge = false;
+        this.coyoteTimer = 0;
+        this.forkVel -= 140;
+        this.pouchSagVel += 120;
+        audio.playPluck(2, 0.9, 0.13);
+      }
+
+      // 空中长按跳跃键：松开双把展开大翅做慢速拍打滑翔！
+      if (!this.grounded && input.jumpHeld && this.vy > -260) {
+        if (!this.gliding) {
+          this.glideFlapPhase = 0.85; // 起展即呈现舒展高扬羽翼姿态
+        }
+        this.gliding = true;
+        this.glideFlapPhase += dt * 6.2;
+      } else {
+        this.gliding = false;
+      }
+
+      const gravity = this.gliding ? 320 : 1080;
+      this.vy += gravity * dt;
+      if (this.gliding) {
+        this.vy = Math.min(this.vy, 95); // 低重力轻盈滑翔沉降速度上限
+      }
+      this.wy += this.vy * dt;
+
+      // 5. 地面、断桥溪涧与「虚墨风桥」碰撞解算
+      const nowSample = terrain.sample(this.wx, groundBaseY);
+      const inkBridgeHit = terrain.sampleInkBridge(this.wx, this.wy, this.vy);
+
+      let fellInChasm = false;
+      if (inkBridgeHit) {
+        // 骑上玩家手绘的虚墨风桥借风滑行！
+        if (!this.onInkBridge) {
+          particles.spawnFloatText(this.wx, this.wy - 135, '借风凌虚', PALETTE.INDIGO, 19);
+          audio.playPluck(6, 1.2, 0.16);
+        }
+        this.wy = inkBridgeHit.y;
+        this.vy = 0;
+        this.grounded = true;
+        this.onInkBridge = true;
+        this.vx = Math.max(this.vx, 285);
+        this.slopeAngle = lerp(this.slopeAngle, clamp(inkBridgeHit.slope, -0.45, 0.45), clamp(dt * 12, 0, 1));
+      } else {
+        this.onInkBridge = false;
+        if (!nowSample.isChasm) {
+          if (this.wy >= nowSample.y) {
+            this.wy = nowSample.y;
+            if (!prevGrounded && prevVY > 120) {
+              // 落地避震压缩与水花/尘雾激起
+              this.forkVel += clamp(prevVY * 0.48, 40, 220);
+              this.pouchSagVel += clamp(prevVY * 0.42, 30, 190);
+              particles.spawnLandingSplash(this.wx, this.wy, nowSample.isPuddle);
+              if (nowSample.isPuddle) audio.playSplash(0.95);
+            }
+            this.vy = 0;
+            this.grounded = true;
+          } else {
+            this.grounded = false;
+          }
+          this.slopeAngle = lerp(this.slopeAngle, targetSlope, clamp(dt * 10, 0, 1));
+        } else {
+          // 处于断桥溪涧上方空中
+          this.grounded = false;
+          if (this.wy > nowSample.waterY + 18) {
+            fellInChasm = true;
+          }
+        }
+      }
+
+      // 6. 孤轮翘头（Wheelie）与空中姿态微调
+      // 平地或下坡按住 A+D 或高速按住 A 均可顺畅抬起前轮滑行
+      const wantsWheelie = this.grounded && this.slopeAngle >= -0.08 && (
+        (input.brake && input.accel) ||
+        (input.wheelieOnly) ||
+        (input.brake && this.vx > 165)
+      );
+
+      if (this.grounded) {
+        this.airPitch = lerp(this.airPitch, 0, clamp(dt * 10, 0, 1));
+        const targetWheelie = wantsWheelie ? 0.44 : 0; // ~25度潇洒孤轮翘头
+        const wForce = (targetWheelie - this.wheelieAngle) * 58 - this.wheelieVel * 9.5;
+        this.wheelieVel += wForce * dt;
+        this.wheelieAngle = clamp(this.wheelieAngle + this.wheelieVel * dt, 0, 0.54);
+
+        if (this.wheelieAngle > 0.18) {
+          this.wheelieHoldTime += dt;
+        } else {
+          this.wheelieHoldTime = 0;
+        }
+      } else {
+        this.wheelieAngle = lerp(this.wheelieAngle, 0, clamp(dt * 5, 0, 1));
+        this.wheelieHoldTime = 0;
+        if (input.brake) this.airPitch = clamp(this.airPitch - 1.9 * dt, -0.46, 0.35);
+        else if (input.accel) this.airPitch = clamp(this.airPitch + 1.6 * dt, -0.46, 0.35);
+        else this.airPitch = lerp(this.airPitch, clamp(this.vy * 0.0006, -0.22, 0.25), clamp(dt * 3, 0, 1));
+      }
+
+      const stumbleWobble = this.stumbleTimer > 0 ? Math.sin(time * 36) * 0.16 * (this.stumbleTimer / 0.72) : 0;
+      this.totalAngle = (this.grounded ? (this.slopeAngle - this.wheelieAngle) : this.airPitch) + stumbleWobble;
+
+      // 7. 前叉弹簧阻尼避震解算
+      const forkAcc = -190 * this.forkComp - 16 * this.forkVel;
+      this.forkVel += forkAcc * dt;
+      this.forkComp = clamp(this.forkComp + this.forkVel * dt, -3, 11);
+
+      // 8. 二阶弹簧阻尼大喉囊模型（随颠簸、跳跃失重、急刹惯性与囊中鱼数自然晃动鼓胀）
+      const restSag = 11.5 + Math.min(this.pouchFish, 5) * 4.6;
+      const accelY = (this.vy - prevVY) / Math.max(dt, 0.008);
+      const accelX = (this.vx - prevVX) / Math.max(dt, 0.008);
+      const rideBump = this.grounded ? Math.sin(this.wheelAngle * 2) * (this.vx * 0.04) : 0;
+
+      const sagForce = -135 * (this.pouchSag - restSag) - 10.5 * this.pouchSagVel - accelY * 0.028 + rideBump;
+      this.pouchSagVel += sagForce * dt;
+      this.pouchSag = clamp(this.pouchSag + this.pouchSagVel * dt, 5, 42);
+
+      const swingForce = -110 * this.pouchSwing - 9.0 * this.pouchSwingVel - accelX * 0.035;
+      this.pouchSwingVel += swingForce * dt;
+      this.pouchSwing = clamp(this.pouchSwing + this.pouchSwingVel * dt, -16, 18);
+
+      // 9. 张喙吞鲤、眨眼与逗弄计时
+      if (this.mouthOpenTimer > 0) this.mouthOpenTimer = Math.max(0, this.mouthOpenTimer - dt);
+      if (this.petTimer > 0) this.petTimer = Math.max(0, this.petTimer - dt);
+      if (this.stumbleTimer > 0) this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
+      if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+
+      const wantOpen = (this.mouthOpenTimer > 0 || feverActive) ? 1 : 0;
+      this.mouthAngle = lerp(this.mouthAngle, wantOpen * 0.52, clamp(dt * 18, 0, 1));
+      this.neckThrust = lerp(this.neckThrust, (this.mouthOpenTimer > 0 ? 14 : 0), clamp(dt * 15, 0, 1));
+
+      this.blinkTimer -= dt;
+      if (this.blinkTimer <= -0.13) {
+        this.blinkTimer = 2.2 + Math.random() * 2.8;
+      }
+
+      // 10. 疾行车轮飞墨粒子生成
+      if (this.grounded && (this.vx > 150 || nowSample.isPuddle || feverActive)) {
+        const prob = (nowSample.isPuddle || feverActive) ? 0.85 : clamp((this.vx - 140) / 260, 0.15, 0.7);
+        if (Math.random() < prob) {
+          particles.spawnWheelSpray(this.wx - 48, this.wy, this.vx, nowSample.isPuddle, feverActive);
+        }
+      }
+
+      // 11. 更新车把与车尾朱砂流苏 Verlet 链（转换局部锚点至世界坐标）
+      const pivotWX = this.wx - 48;
+      const pivotWY = this.wy - this.WHEEL_R;
+      const cosA = Math.cos(this.totalAngle);
+      const sinA = Math.sin(this.totalAngle);
+      const toWorld = (lx, ly) => {
+        const dx = lx - (-48);
+        const dy = ly - (-this.WHEEL_R);
+        return {
+          x: pivotWX + dx * cosA - dy * sinA,
+          y: pivotWY + dx * sinA + dy * cosA
+        };
+      };
+
+      const hbAnchor = toWorld(27, -84 + this.forkComp * 0.5);
+      const rearAnchor = toWorld(-64, -55);
+      const relWind = nowSample.wind - this.vx * 1.15;
+      this.frontTassel.update(dt, hbAnchor.x, hbAnchor.y, relWind, time);
+      this.rearTassel.update(dt, rearAnchor.x, rearAnchor.y, relWind, time + 1.7);
+
+      // 记录长喙前端世界坐标用于精准吞鲤判定
+      const headLocalX = 36 + this.neckThrust;
+      const headLocalY = -126;
+      this.headWorld = toWorld(headLocalX, headLocalY);
+      this.beakTipWorld = toWorld(headLocalX + 52, headLocalY + 6);
+
+      return { fellInChasm, isPuddle: nowSample.isPuddle, waterY: nowSample.y };
+    }
+
+    // 同步全部关节与笔触路径到 SVG 图层（享受实时水墨飞白边缘置换滤镜）
+    syncSVG(camX, camY, time, feverActive, headwind) {
+      const d = this.dom;
+      const sx = this.wx - camX;
+      const sy = this.wy - camY;
+
+      // 将 380x360 的局部 SVG 容器对齐主角世界地面锚点 (0,0) -> (sx, sy)
+      // viewBox 为 "-190 -240 380 360"，故 SVG 左上角在 (sx - 190, sy - 240)
+      d.svg.style.transform = `translate3d(${(sx - 190).toFixed(1)}px, ${(sy - 240).toFixed(1)}px, 0)`;
+
+      // 切换普通水墨飞白滤镜或狂草高对比滤镜，受伤无敌时轻微闪烁提示
+      const targetFilter = feverActive ? 'url(#ink-fever-filter)' : 'url(#ink-brush-filter)';
+      if (this.lastFilter !== targetFilter) {
+        d.filterRoot.setAttribute('filter', targetFilter);
+        this.lastFilter = targetFilter;
+      }
+      d.svg.style.opacity = (this.invulnTimer > 0 && Math.floor(time * 16) % 2 === 0) ? '0.62' : '1';
+
+      // 整车与鹈鹕绕后轮轴心 (-48, -26) 旋转
+      const deg = (this.totalAngle * 180) / Math.PI;
+      d.rig.setAttribute('transform', `rotate(${deg.toFixed(2)} -48 -26)`);
+
+      // 车轮辐条旋转
+      const wheelDeg = ((this.wheelAngle * 180) / Math.PI) % 360;
+      d.rearSpokes.setAttribute('transform', `rotate(${wheelDeg.toFixed(1)})`);
+      d.frontSpokes.setAttribute('transform', `rotate(${wheelDeg.toFixed(1)})`);
+
+      // 竹节车架与前叉避震压缩几何
+      const fc = this.forkComp;
+      const headTopX = 27;
+      const headTopY = -68 + fc * 0.65;
+      const headBotX = 32;
+      const headBotY = -53 + fc * 0.65;
+      const hbGripX = 24;
+      const hbGripY = -85 + fc * 0.65;
+
+      const tubesPath =
+        `M -48 -26 L -6 -25 L -23 -70 Z ` + // 后三角（后下叉+立管+后上叉）
+        `M -6 -25 L ${headBotX.toFixed(1)} ${headBotY.toFixed(1)} ` + // 斜梁下管
+        `M -21 -65 L ${headTopX.toFixed(1)} ${headTopY.toFixed(1)} ` + // 横梁上管
+        `M -48 -26 L -56 -55 L -30 -55`; // 车尾古风书卷挂轴架
+      d.frameTubes.setAttribute('d', tubesPath);
+      d.frameHighlight.setAttribute('d', `M -20 -64 L ${(headTopX - 2).toFixed(1)} ${(headTopY + 1).toFixed(1)} M -5 -26 L ${(headBotX - 2).toFixed(1)} ${(headBotY + 1).toFixed(1)}`);
+
+      // 竹节横箍刻痕
+      d.bambooNodes.setAttribute('d',
+        `M -4 -66 L -4 -62 M 11 -67 L 11 -63 ` +
+        `M 6 -36 L 9 -33 M 19 -45 L 22 -42 ` +
+        `M -16 -49 L -12 -50 M -30 -26 L -30 -23`
+      );
+      d.frontFork.setAttribute('d', `M ${headTopX.toFixed(1)} ${headTopY.toFixed(1)} L ${headBotX.toFixed(1)} ${headBotY.toFixed(1)} L 48 -26`);
+      d.handlebar.setAttribute('d', `M ${headTopX.toFixed(1)} ${headTopY.toFixed(1)} L 29 ${(-82 + fc * 0.65).toFixed(1)} Q 33 ${(-90 + fc * 0.65).toFixed(1)} ${hbGripX} ${hbGripY.toFixed(1)}`);
+      d.bikeBell.setAttribute('cy', (-87 + fc * 0.65).toFixed(1));
+
+      // 鸟类反向踝关节 2-Bone IK 实时解算（近侧右腿 + 远侧左腿）
+      // 腹羽下方髋/膝隐匿锚点
+      const leanBack = clamp(this.wheelieAngle * 18 - (headwind ? 7 : 0), -9, 12);
+      const hipX = -17 - leanBack * 0.4;
+      const hipY = -66;
+      const L1 = 27; // 胫跗骨
+      const L2 = 28; // 跗跖骨
+
+      // 近侧脚踏 (θ) 与远侧脚踏 (θ + π)
+      const nearPX = this.CRANK_X + this.CRANK_R * Math.cos(this.crankAngle);
+      const nearPY = this.CRANK_Y + this.CRANK_R * Math.sin(this.crankAngle);
+      const farPX = this.CRANK_X - this.CRANK_R * Math.cos(this.crankAngle);
+      const farPY = this.CRANK_Y - this.CRANK_R * Math.sin(this.crankAngle);
+
+      const nearIK = IKSolver.solveAvianLeg(hipX, hipY, nearPX, nearPY, L1, L2);
+      const farIK = IKSolver.solveAvianLeg(hipX - 2, hipY - 1, farPX, farPY, L1, L2);
+
+      // 更新远侧腿（淡墨景深遮挡层）
+      this.applyLegSVG(d.farCrank, d.farTibio, d.farTarso, d.farFoot, d.farPedal, farIK);
+      // 更新近侧腿（浓墨外侧前景层）
+      this.applyLegSVG(d.nearCrank, d.nearTibio, d.nearTarso, d.nearFoot, d.nearPedal, nearIK);
+
+      // 鹈鹕躯干、压尾平衡与修长曲颈
+      const breath = Math.sin(time * 3.4) * 1.4;
+      const bodyX = -16 - leanBack * 0.55;
+      const bodyY = -84 + breath;
+
+      // 爬坡或翘头时尾羽自动下压保持平衡
+      const tailDrop = clamp((this.wheelieAngle - this.slopeAngle) * 26, -6, 16);
+      d.tailFeathers.setAttribute('d',
+        `M ${bodyX - 20} ${bodyY + 4} L ${bodyX - 44} ${bodyY + 6 + tailDrop} L ${bodyX - 36} ${bodyY + 13 + tailDrop * 0.8} L ${bodyX - 41} ${bodyY + 17 + tailDrop} L ${bodyX - 16} ${bodyY + 14} Z`
+      );
+
+      // 丰满水墨躯干与腹羽（隐匿股骨）
+      d.torso.setAttribute('d',
+        `M ${bodyX - 22} ${bodyY + 5} ` +
+        `C ${bodyX - 24} ${bodyY - 16}, ${bodyX + 10} ${bodyY - 20}, ${bodyX + 24} ${bodyY - 4} ` +
+        `C ${bodyX + 30} ${bodyY + 10}, ${bodyX + 14} ${bodyY + 24}, ${bodyX - 4} ${bodyY + 22} ` +
+        `C ${bodyX - 16} ${bodyY + 21}, ${bodyX - 22} ${bodyY + 14}, ${bodyX - 22} ${bodyY + 5} Z`
+      );
+      d.torsoWash.setAttribute('d',
+        `M ${bodyX - 18} ${bodyY + 10} Q ${bodyX} ${bodyY + 23} ${bodyX + 20} ${bodyY + 9} Q ${bodyX + 4} ${bodyY + 16} ${bodyX - 18} ${bodyY + 10} Z`
+      );
+      d.backInk.setAttribute('d',
+        `M ${bodyX - 18} ${bodyY - 2} Q ${bodyX - 2} ${bodyY - 17} ${bodyX + 17} ${bodyY - 6} Q ${bodyX - 1} ${bodyY - 5} ${bodyX - 18} ${bodyY - 2} Z`
+      );
+
+      // 头部坐标（支持逗弄歪头、逆风俯身、张喙前探）
+      const petTilt = this.petTimer > 0 ? Math.sin(this.petTimer * 18) * 6 : 0;
+      const headX = 25 + this.neckThrust - leanBack * 0.35 + (headwind ? 6 : 0);
+      const headY = -128 + breath * 0.8 + (headwind ? 8 : 0) + petTilt * 0.4;
+
+      // S形优雅水墨长颈
+      d.neck.setAttribute('d',
+        `M ${bodyX + 14} ${bodyY - 8} ` +
+        `C ${bodyX + 25} ${bodyY - 18}, ${headX - 18} ${headY + 20}, ${headX - 9} ${headY + 2} ` +
+        `C ${headX - 7} ${headY - 8}, ${headX + 5} ${headY - 9}, ${headX + 8} ${headY - 1} ` +
+        `C ${headX + 6} ${headY + 12}, ${bodyX + 34} ${bodyY - 4}, ${bodyX + 22} ${bodyY + 4} Z`
+      );
+
+      // 后脑灵动冠羽（逗弄时欢快抖动）
+      const crestShake = this.petTimer > 0 ? Math.sin(time * 42) * 5 : Math.sin(time * 5 + this.vx * 0.02) * 1.6;
+      d.crest.setAttribute('d',
+        `M ${headX - 7} ${headY - 5} Q ${headX - 18} ${headY - 12 + crestShake} ${headX - 23} ${headY - 6 + crestShake} ` +
+        `M ${headX - 8} ${headY - 2} Q ${headX - 17} ${headY - 5 + crestShake} ${headX - 21} ${headY + 1 + crestShake}`
+      );
+
+      // 长喙开合与二阶弹簧阻尼大喉囊
+      const beakLen = 49;
+      const openDrop = Math.sin(this.mouthAngle) * 24;
+      const upperTipX = headX + beakLen;
+      const upperTipY = headY + 2 - openDrop * 0.22;
+      const lowerTipX = headX + beakLen - 2;
+      const lowerTipY = headY + 5 + openDrop * 0.85;
+
+      // 大喉囊底部贝塞尔控制点（接入弹簧阻尼垂坠量 pouchSag 与惯性摆动 pouchSwing）
+      const sag = this.pouchSag + openDrop * 0.55;
+      const sw = this.pouchSwing;
+      const throatX = headX + 4;
+      const throatY = headY + 8;
+      const pouchCtrl1X = headX + 14 + sw * 0.6;
+      const pouchCtrl1Y = headY + 10 + sag * 1.35;
+      const pouchCtrl2X = headX + 34 + sw * 0.4;
+      const pouchCtrl2Y = headY + 8 + sag * 1.15;
+
+      const pouchPath =
+        `M ${throatX} ${throatY} ` +
+        `C ${pouchCtrl1X.toFixed(1)} ${pouchCtrl1Y.toFixed(1)}, ${pouchCtrl2X.toFixed(1)} ${pouchCtrl2Y.toFixed(1)}, ${lowerTipX.toFixed(1)} ${lowerTipY.toFixed(1)} ` +
+        `L ${(headX + 6).toFixed(1)} ${(headY + 4).toFixed(1)} Z`;
+      d.pouch.setAttribute('d', pouchPath);
+      d.pouchWash.setAttribute('d',
+        `M ${throatX + 3} ${throatY + 2} Q ${(pouchCtrl1X + pouchCtrl2X) * 0.5} ${headY + 6 + sag * 0.95} ${lowerTipX - 10} ${lowerTipY - 1} Z`
+      );
+
+      // 当囊中存有锦鲤时，喉囊内部显露隐约摆动的水墨鱼尾剪影！
+      if (this.pouchFish > 0) {
+        const wag = Math.sin(time * 14) * 4.5;
+        const fx = headX + 19 + sw * 0.45;
+        const fy = headY + 7 + sag * 0.62;
+        d.pouchFishtail.setAttribute('opacity', '0.52');
+        d.pouchFishtail.setAttribute('d',
+          `M ${fx + 7} ${fy} Q ${fx} ${fy - 4} ${fx - 6} ${fy + wag * 0.3} ` +
+          `L ${fx - 13} ${fy - 5 + wag} L ${fx - 10} ${fy + wag * 0.5} L ${fx - 13} ${fy + 5 + wag} ` +
+          `L ${fx - 6} ${fy + 2 + wag * 0.3} Q ${fx + 1} ${fy + 5} ${fx + 7} ${fy} Z`
+        );
+      } else {
+        d.pouchFishtail.setAttribute('opacity', '0');
+      }
+
+      d.lowerBeak.setAttribute('d', `M ${headX + 5} ${headY + 5} L ${lowerTipX.toFixed(1)} ${lowerTipY.toFixed(1)}`);
+      d.upperBeak.setAttribute('d',
+        `M ${headX + 4} ${headY - 4} ` +
+        `Q ${headX + 26} ${headY - 5 - openDrop * 0.1}, ${upperTipX.toFixed(1)} ${upperTipY.toFixed(1)} ` +
+        `L ${(upperTipX - 2).toFixed(1)} ${(upperTipY + 3.5).toFixed(1)} ` +
+        `L ${headX + 4} ${headY + 3} Z`
+      );
+      d.beakHook.setAttribute('cx', upperTipX.toFixed(1));
+      d.beakHook.setAttribute('cy', (upperTipY + 2.2).toFixed(1));
+
+      // 眼睛与眨眼神态
+      const eyeX = headX + 1;
+      const eyeY = headY - 2;
+      const isBlinking = this.blinkTimer <= 0 || (this.petTimer > 0.3 && this.petTimer < 0.7);
+      if (isBlinking) {
+        d.eyeRing.setAttribute('opacity', '0');
+        d.eyePupil.setAttribute('opacity', '0');
+        d.eyeBlink.setAttribute('opacity', '1');
+        d.eyeBlink.setAttribute('x1', eyeX - 4);
+        d.eyeBlink.setAttribute('y1', eyeY);
+        d.eyeBlink.setAttribute('x2', eyeX + 4);
+        d.eyeBlink.setAttribute('y2', eyeY - 1);
+      } else {
+        d.eyeRing.setAttribute('opacity', '1');
+        d.eyePupil.setAttribute('opacity', '1');
+        d.eyeBlink.setAttribute('opacity', '0');
+        d.eyeRing.setAttribute('cx', eyeX);
+        d.eyeRing.setAttribute('cy', eyeY);
+        d.eyePupil.setAttribute('cx', eyeX + 1.1);
+        d.eyePupil.setAttribute('cy', eyeY);
+      }
+
+      // 双翅动作：常态翅尖自然搭扶车把 vs 空中滑翔松把展开慢拍！
+      if (this.gliding) {
+        const flap = Math.sin(this.glideFlapPhase);
+        const wingLift = 16 + flap * 30;
+        // 近侧主翅：宽阔写意层叠飞羽展开
+        d.nearWing.setAttribute('d',
+          `M ${bodyX + 6} ${bodyY - 6} ` +
+          `C ${bodyX - 10} ${bodyY - 36 - wingLift * 0.7}, ${bodyX - 42} ${bodyY - 52 - wingLift}, ${bodyX - 74} ${bodyY - 38 - wingLift * 1.15} ` +
+          `L ${bodyX - 62} ${bodyY - 26 - wingLift * 0.9} ` +
+          `L ${bodyX - 68} ${bodyY - 17 - wingLift * 0.75} ` +
+          `L ${bodyX - 53} ${bodyY - 9 - wingLift * 0.5} ` +
+          `Q ${bodyX - 30} ${bodyY + 4 - wingLift * 0.25}, ${bodyX - 8} ${bodyY + 8} Z`
+        );
+        d.nearWingFeathers.setAttribute('d',
+          `M ${bodyX - 4} ${bodyY - 10 - wingLift * 0.3} Q ${bodyX - 34} ${bodyY - 28 - wingLift * 0.7} ${bodyX - 62} ${bodyY - 31 - wingLift * 0.95} ` +
+          `M ${bodyX - 8} ${bodyY - 2 - wingLift * 0.2} Q ${bodyX - 30} ${bodyY - 14 - wingLift * 0.5} ${bodyX - 54} ${bodyY - 16 - wingLift * 0.7}`
+        );
+        // 远侧副翅：错落透视双翼齐展
+        d.farWing.setAttribute('opacity', '0.84');
+        d.farWing.setAttribute('d',
+          `M ${bodyX + 12} ${bodyY - 8} ` +
+          `C ${bodyX + 14} ${bodyY - 40 - wingLift * 0.65}, ${bodyX - 6} ${bodyY - 60 - wingLift * 0.95}, ${bodyX - 36} ${bodyY - 52 - wingLift * 1.05} ` +
+          `L ${bodyX - 24} ${bodyY - 34 - wingLift * 0.75} ` +
+          `Q ${bodyX - 6} ${bodyY - 16 - wingLift * 0.4}, ${bodyX + 4} ${bodyY - 2} Z`
+        );
+      } else {
+        // 翅尖优雅搭在竹车把上
+        d.farWing.setAttribute('opacity', '0');
+        d.nearWing.setAttribute('d',
+          `M ${bodyX + 2} ${bodyY - 5} ` +
+          `C ${bodyX + 10} ${bodyY - 14}, ${hbGripX - 8} ${hbGripY - 8}, ${hbGripX + 2} ${hbGripY + 1} ` +
+          `C ${hbGripX - 8} ${hbGripY + 7}, ${bodyX + 12} ${bodyY + 12}, ${bodyX - 6} ${bodyY + 7} Z`
+        );
+        d.nearWingFeathers.setAttribute('d',
+          `M ${bodyX + 4} ${bodyY + 1} Q ${(bodyX + hbGripX) * 0.5} ${hbGripY + 3} ${hbGripX - 3} ${hbGripY + 1}`
+        );
+      }
+
+      // 渲染两条朱砂 Verlet 流苏飘带（从世界坐标转换至 actor-svg 局部坐标）
+      this.applyTasselSVG(this.frontTassel, d.frontTasselCord, d.frontTasselFringe);
+      this.applyTasselSVG(this.rearTassel, d.rearTasselCord, d.rearTasselFringe);
+    }
+
+    applyLegSVG(crankEl, tibioEl, tarsoEl, footEl, pedalEl, ik) {
+      crankEl.setAttribute('x1', this.CRANK_X);
+      crankEl.setAttribute('y1', this.CRANK_Y);
+      crankEl.setAttribute('x2', ik.px.toFixed(1));
+      crankEl.setAttribute('y2', ik.py.toFixed(1));
+
+      tibioEl.setAttribute('x1', ik.hx.toFixed(1));
+      tibioEl.setAttribute('y1', ik.hy.toFixed(1));
+      tibioEl.setAttribute('x2', ik.ax.toFixed(1));
+      tibioEl.setAttribute('y2', ik.ay.toFixed(1));
+
+      tarsoEl.setAttribute('x1', ik.ax.toFixed(1));
+      tarsoEl.setAttribute('y1', ik.ay.toFixed(1));
+      tarsoEl.setAttribute('x2', ik.px.toFixed(1));
+      tarsoEl.setAttribute('y2', ik.py.toFixed(1));
+
+      // 带蹼鸟足严丝合缝踩住脚踏板
+      const px = ik.px;
+      const py = ik.py;
+      footEl.setAttribute('d',
+        `M ${(px - 3).toFixed(1)} ${(py - 2).toFixed(1)} ` +
+        `L ${(px + 9).toFixed(1)} ${(py - 1).toFixed(1)} ` +
+        `L ${(px + 6).toFixed(1)} ${(py + 2).toFixed(1)} ` +
+        `L ${(px - 5).toFixed(1)} ${(py + 1.5).toFixed(1)} Z`
+      );
+      pedalEl.setAttribute('x', (px - 7).toFixed(1));
+      pedalEl.setAttribute('y', (py + 0.5).toFixed(1));
+    }
+
+    applyTasselSVG(ribbon, cordEl, fringeEl) {
+      const pts = ribbon.nodes.map(n => ({
+        x: n.x - this.wx,
+        y: n.y - this.wy
+      }));
+      let dCord = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const xc = (pts[i].x + pts[i + 1].x) * 0.5;
+        const yc = (pts[i].y + pts[i + 1].y) * 0.5;
+        dCord += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${xc.toFixed(1)} ${yc.toFixed(1)}`;
+      }
+      const last = pts[pts.length - 1];
+      const prev = pts[pts.length - 2];
+      cordEl.setAttribute('d', dCord);
+      fringeEl.setAttribute('d', `M ${prev.x.toFixed(1)} ${prev.y.toFixed(1)} L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`);
+    }
+
+    // 浅水洼与溪流处的实时淡墨涟漪倒影绘制
+    drawWaterReflection(ctx, camX, camY, waterSurfaceY, time) {
+      const distAboveWater = waterSurfaceY - this.wy;
+      if (distAboveWater < -10 || distAboveWater > 140) return;
+
+      const sx = this.wx - camX;
+      const sy = waterSurfaceY - camY;
+      const wave = Math.sin(time * 6.5) * 3.5;
+
+      ctx.save();
+      ctx.translate(sx + wave, sy + distAboveWater * 0.55 + 4);
+      ctx.scale(1, -0.68); // 垂直翻转压扁的水面波光倒影
+      ctx.rotate(this.totalAngle);
+      ctx.globalAlpha = clamp(0.23 * (1 - distAboveWater / 145), 0.04, 0.24);
+      ctx.strokeStyle = PALETTE.INK_HEAVY;
+      ctx.fillStyle = PALETTE.INK_HEAVY;
+      ctx.lineWidth = 3.2;
+
+      // 双轮与车架淡墨倒影
+      ctx.beginPath();
+      ctx.arc(-48, -26, 24, 0, TAU);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(48, -26, 24, 0, TAU);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-48, -26);
+      ctx.lineTo(-6, -25);
+      ctx.lineTo(28, -62);
+      ctx.lineTo(-22, -68);
+      ctx.closePath();
+      ctx.stroke();
+
+      // 鹈鹕剪影与长喙倒影
+      ctx.beginPath();
+      ctx.ellipse(-15, -84, 22, 16, -0.15, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(2, -92);
+      ctx.quadraticCurveTo(18, -112, 26, -126);
+      ctx.lineTo(72, -122);
+      ctx.quadraticCurveTo(44, -104, 22, -115);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* =========================================================================
+   * 模块七：CanvasExporter（「拓印成画」离屏高清无损合成与 PNG 壁纸下载）
+   * ========================================================================= */
+  const CanvasExporter = {
+    exportScroll(game) {
+      const srcStage = game.stageCanvas;
+      const srcFg = game.fgCanvas;
+      const w = srcStage.width;
+      const h = srcStage.height;
+      const dpr = game.dpr;
+
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      const ctx = out.getContext('2d');
+
+      // 1. 铺绘当前动态山水、地形、倒影与生灵图层
+      ctx.drawImage(srcStage, 0, 0);
+
+      // 2. 将带 SVG 水墨飞白滤镜的主角鹈鹕与竹节单车序列化绘制到高清离屏画布
+      const svgEl = document.getElementById('actor-svg');
+      const defsEl = document.querySelector('#svg-defs-host defs');
+      const clone = svgEl.cloneNode(true);
+      clone.removeAttribute('style');
+      clone.setAttribute('width', '380');
+      clone.setAttribute('height', '360');
+      if (defsEl) {
+        const defsClone = defsEl.cloneNode(true);
+        clone.insertBefore(defsClone, clone.firstChild);
+      }
+      const xml = new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      const finishAndDownload = () => {
+        // 3. 合成前景飞墨、雨雪枫叶与竹叶层
+        ctx.drawImage(srcFg, 0, 0);
+
+        // 4. 在右上角拓印竖排书法题跋《墨鹈独行图》、当前意境绝句与朱砂主印
+        this.drawColophonOnCanvas(ctx, w, h, dpr, game.themeMgr.target.poem);
+
+        // 5. 在右下角钤印玩家已解锁的全部朱砂闲章
+        this.drawUnlockedSealsOnCanvas(ctx, w, h, dpr, game.unlockedSeals);
+
+        // 6. 触发无损 PNG 本地下载
+        const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        const filename = `墨鹈独行图_${game.themeMgr.target.name}_${ts}.png`;
+        out.toBlob(blob => {
+          if (!blob) return;
+          const dlUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = dlUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+          game.showToast('拓印成画', `已导出高清画卷《${filename}》`);
+        }, 'image/png');
+      };
+
+      const img = new Image();
+      img.onload = () => {
+        const sx = (game.pelican.wx - game.camX - 190) * dpr;
+        const sy = (game.pelican.wy - game.camY - 240) * dpr;
+        ctx.drawImage(img, sx, sy, 380 * dpr, 360 * dpr);
+        URL.revokeObjectURL(url);
+        finishAndDownload();
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        finishAndDownload();
+      };
+      img.src = url;
+    },
+
+    drawColophonOnCanvas(ctx, w, h, dpr, poem) {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const vw = w / dpr;
+      const rightX = vw - 36;
+      const topY = 54;
+
+      // 竖排标题《墨鹈独行图》
+      ctx.fillStyle = PALETTE.INK_SCORCHED;
+      ctx.font = '700 23px "STKaiti", "KaiTi", "Noto Serif CJK SC", serif';
+      ctx.textAlign = 'center';
+      const title = '墨鹈独行图';
+      for (let i = 0; i < title.length; i++) {
+        ctx.fillText(title[i], rightX, topY + i * 28);
+      }
+
+      // 阳刻朱砂印章
+      const sealY = topY + title.length * 28 + 2;
+      ctx.fillStyle = PALETTE.CINNABAR;
+      ctx.fillRect(rightX - 15, sealY, 30, 30);
+      ctx.strokeStyle = '#FAF5EC';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rightX - 13, sealY + 2, 26, 26);
+      ctx.fillStyle = '#FAF5EC';
+      ctx.font = '700 11px "STKaiti", "KaiTi", "Noto Serif CJK SC", serif';
+      ctx.fillText('墨', rightX - 6, sealY + 12);
+      ctx.fillText('鹈', rightX + 6, sealY + 12);
+      ctx.fillText('戏', rightX - 6, sealY + 25);
+      ctx.fillText('印', rightX + 6, sealY + 25);
+
+      // 竖排七言绝句
+      const cleanLines = poem.replace(/[，。]/g, ' ').trim().split(/\s+/);
+      ctx.fillStyle = PALETTE.INK_HEAVY;
+      ctx.font = '14px "STKaiti", "KaiTi", "Noto Serif CJK SC", serif';
+      cleanLines.forEach((line, colIdx) => {
+        const cx = rightX - 36 - colIdx * 22;
+        for (let r = 0; r < line.length; r++) {
+          ctx.fillText(line[r], cx, topY + 6 + r * 20);
+        }
+      });
+      ctx.restore();
+    },
+
+    drawUnlockedSealsOnCanvas(ctx, w, h, dpr, unlockedSet) {
+      if (!unlockedSet || unlockedSet.size === 0) return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const vw = w / dpr;
+      const vh = h / dpr;
+      let idx = 0;
+      SEALS_CATALOG.forEach(seal => {
+        if (!unlockedSet.has(seal.id)) return;
+        const sx = vw - 52 - idx * 46;
+        const sy = vh - 54;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate((idx % 2 === 0 ? -0.04 : 0.05));
+        if (idx % 2 === 0) {
+          ctx.fillStyle = 'rgba(248, 243, 234, 0.88)';
+          ctx.fillRect(0, 0, 36, 36);
+          ctx.strokeStyle = PALETTE.CINNABAR;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(0, 0, 36, 36);
+          ctx.fillStyle = PALETTE.CINNABAR;
+        } else {
+          ctx.fillStyle = PALETTE.CINNABAR;
+          ctx.fillRect(0, 0, 36, 36);
+          ctx.fillStyle = '#FAF5EC';
+        }
+        ctx.font = '700 13px "STKaiti", "KaiTi", "Noto Serif CJK SC", serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(seal.chars[0], 10, 15);
+        ctx.fillText(seal.chars[1], 26, 15);
+        ctx.fillText(seal.chars[2], 10, 31);
+        ctx.fillText(seal.chars[3], 26, 31);
+        ctx.restore();
+        idx++;
+      });
+      ctx.restore();
+    }
+  };
+
+  /* =========================================================================
+   * 藏印成就目录（持久化存储于 localStorage）
+   * ========================================================================= */
+  const SEALS_CATALOG = [
+    { id: 'catch_10_fish', chars: '吞星逐月', title: '吞星逐月', desc: '单局吞下 10 尾跃水锦鲤' },
+    { id: 'wheelie_3s',    chars: '独步江湖', title: '独步江湖', desc: '连续施展孤轮翘头满 3 秒' },
+    { id: 'ride_500',      chars: '千里江山', title: '千里江山', desc: '单局踏墨疾行满 500 丈' },
+    { id: 'defeat_5_crow', chars: '惊鸿破墨', title: '惊鸿破墨', desc: '累计击散或鸣铃震退 5 只墨鸦' },
+    { id: 'paint_8',       chars: '点墨生春', title: '点墨生春', desc: '点墨成梅或绘出虚墨风桥 8 次' },
+    { id: 'glide_6s',      chars: '闲云野鹤', title: '闲云野鹤', desc: '振翅滑翔飞跃溪涧累计满 6 秒' }
+  ];
+
+  const COMBO_TITLES = [
+    { min: 0,  name: '闲庭信步' },
+    { min: 2,  name: '初试蹄疾' },
+    { min: 5,  name: '轻骑踏浪' },
+    { min: 9,  name: '乘风破浪' },
+    { min: 14, name: '笔走龙蛇' },
+    { min: 20, name: '墨韵惊鸿' }
+  ];
+
+  /* =========================================================================
+   * 模块八：GameController（五层山水视差渲染、双模式交互沙盒、实体生态与主循环）
+   * ========================================================================= */
+  class GameController {
+    constructor() {
+      this.stageCanvas = document.getElementById('stage-canvas');
+      this.fgCanvas = document.getElementById('fg-canvas');
+      this.sCtx = this.stageCanvas.getContext('2d');
+      this.fCtx = this.fgCanvas.getContext('2d');
+
+      this.themeMgr = new ThemeManager();
+      this.audio = new AudioEngine();
+      this.terrain = new TerrainSystem();
+      this.particles = new ParticleSystem();
+      this.pelican = new PelicanEntity();
+
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.vw = window.innerWidth;
+      this.vh = window.innerHeight;
+      this.groundBaseY = this.vh * 0.75;
+
+      // 游戏模式与统计状态
+      this.mode = 'zen'; // 'zen' | 'challenge'
+      this.paused = false;
+      this.gameOver = false;
+      this.cruiseScale = 1.0;
+
+      this.startWX = 200;
+      this.distanceZhang = 0;
+      this.score = 0;
+      this.highScore = Number(localStorage.getItem('ink_pelican_highscore_v1') || 0);
+      this.fishCaughtRun = 0;
+      this.combo = 0;
+      this.bestCombo = 0;
+      this.comboTimer = 0;
+      this.hearts = 3;
+
+      // 砚台墨韵槽与「狂草·疾行飞墨」爆发状态
+      this.inkMeter = 35; // 0 ~ 100
+      this.feverTimer = 0;
+      this.hitstopTimer = 0; // 金鲤慢动作水墨顿帧特写
+      this.goldenFlashTimer = 0;
+
+      // 成就统计与持久化朱砂藏印
+      this.totalCrowsDefeated = Number(localStorage.getItem('ink_pelican_crows_v1') || 0);
+      this.totalPaintCount = Number(localStorage.getItem('ink_pelican_paints_v1') || 0);
+      this.totalGlideTime = Number(localStorage.getItem('ink_pelican_glide_v1') || 0);
+      this.unlockedSeals = new Set(JSON.parse(localStorage.getItem('ink_pelican_seals_v1') || '[]'));
+
+      // 生态互动实体池
+      this.kois = [];       // 跃水墨鲤 / 稀世金鲤 / 飘舞花瓣 / 震落墨果
+      this.crows = [];      // 顽皮墨鸦
+      this.obstacles = [];  // 青石路障 / 倒伏枯竹
+      this.props = [];      // 悬吊古风灯笼 / 树梢藏果树枝 / 休憩麻雀群
+      this.inkOrbs = [];    // 鹈鹕喷出的「破障墨球」
+      this.flyingFish = []; // 颠簸时从喉囊滑稽颠飞的锦鲤
+
+      // 视差镜头与鼠标偏移
+      this.camX = 0;
+      this.camY = 0;
+      this.mouseNormX = 0;
+      this.mouseNormY = 0;
+
+      // 键鼠与触控输入状态
+      this.input = {
+        accel: false,
+        brake: false,
+        wheelieOnly: false,
+        jumpHeld: false,
+        jumpJustPressed: false
+      };
+      this.paintGesture = null;
+
+      this.resize();
+      this.particles.initWeather(this.vw, this.vh);
+      this.resetRun();
+      this.bindEvents();
+      this.renderHeartsHUD();
+      this.renderSealsRack();
+      this.updateInkstoneHUD();
+
+      // 移动端或小屏自动启用触控按键并收起左侧控制台避免遮挡
+      const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || this.vw <= 820;
+      if (isTouch) {
+        document.body.classList.add('show-touch');
+      }
+      if (this.vw <= 820) {
+        this.setConsoleCollapsed(true);
+      }
+
+      this.lastFrameTime = performance.now();
+      this.elapsedTime = 0;
+      requestAnimationFrame(ts => this.loop(ts));
+    }
+
+    resize() {
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.vw = window.innerWidth;
+      this.vh = window.innerHeight;
+      this.groundBaseY = Math.round(this.vh * (this.vw < 600 ? 0.70 : 0.75));
+
+      this.stageCanvas.width = Math.round(this.vw * this.dpr);
+      this.stageCanvas.height = Math.round(this.vh * this.dpr);
+      this.fgCanvas.width = Math.round(this.vw * this.dpr);
+      this.fgCanvas.height = Math.round(this.vh * this.dpr);
+
+      this.themeMgr.paperPattern = null;
+    }
+
+    resetRun() {
+      this.terrain.reset();
+      this.startWX = 200;
+      const initGround = this.terrain.sample(this.startWX, this.groundBaseY).y;
+      this.pelican.reset(this.startWX, initGround);
+
+      this.camX = this.pelican.wx - this.vw * (this.vw < 600 ? 0.30 : 0.28);
+      this.camY = 0;
+
+      this.distanceZhang = 0;
+      this.score = 0;
+      this.fishCaughtRun = 0;
+      this.combo = 0;
+      this.bestCombo = 0;
+      this.comboTimer = 0;
+      this.hearts = 3;
+      this.inkMeter = 35;
+      this.feverTimer = 0;
+      this.hitstopTimer = 0;
+      this.gameOver = false;
+      this.wheelieToastCooldown = 0;
+
+      this.kois = [];
+      this.crows = [];
+      this.obstacles = [];
+      this.props = [];
+      this.inkOrbs = [];
+      this.flyingFish = [];
+
+      // 初始前方预生成几尾跃水锦鲤与古灯笼，开局即有勃勃生机
+      this.spawnKoi(this.startWX + 420, this.groundBaseY + 25, false);
+      this.spawnKoi(this.startWX + 760, this.groundBaseY + 25, true);
+
+      this.renderHeartsHUD();
+      this.updateChallengeHUD();
+      this.updateInkstoneHUD();
+    }
+
+    setMode(newMode) {
+      if (newMode !== 'zen' && newMode !== 'challenge') return;
+      this.mode = newMode;
+      document.getElementById('tab-mode-zen').classList.toggle('active', newMode === 'zen');
+      document.getElementById('tab-mode-challenge').classList.toggle('active', newMode === 'challenge');
+      document.getElementById('challenge-plaque').classList.toggle('visible', newMode === 'challenge');
+
+      if (newMode === 'challenge') {
+        this.resetRun();
+        this.showToast('踏墨寻鱼', '闯关开启：吞鲤蓄墨、跃涧避障，三枚竹心护航');
+      } else {
+        this.gameOver = false;
+        document.getElementById('modal-gameover').classList.remove('open');
+        this.showToast('游山玩水', '禅意漫游：无伤畅骑，随意点墨成梅、划空成桥');
+      }
+    }
+
+    setConsoleCollapsed(collapsed) {
+      const el = document.getElementById('scroll-console');
+      const txt = document.getElementById('console-btn-text');
+      el.classList.toggle('collapsed', collapsed);
+      txt.textContent = collapsed ? '展卷' : '收卷';
+    }
+
+    /* ---------------- 键鼠、触屏与 UI 事件绑定 ---------------- */
+    bindEvents() {
+      window.addEventListener('resize', () => this.resize());
+
+      const wakeAudio = () => this.audio.unlock();
+      window.addEventListener('pointerdown', wakeAudio, { passive: true });
+      window.addEventListener('keydown', wakeAudio);
+
+      // 键盘操控体系
+      window.addEventListener('keydown', e => {
+        if (this.gameOver) return;
+        const code = e.code;
+        if (code === 'KeyD' || code === 'ArrowRight') {
+          this.input.accel = true;
+        } else if (code === 'KeyA' || code === 'ArrowLeft') {
+          this.input.brake = true;
+        } else if (code === 'KeyS' || code === 'ArrowDown') {
+          this.input.wheelieOnly = true;
+        } else if (code === 'KeyW' || code === 'ArrowUp' || code === 'Space') {
+          e.preventDefault();
+          if (!this.input.jumpHeld) this.input.jumpJustPressed = true;
+          this.input.jumpHeld = true;
+        } else if (code === 'KeyJ' || code === 'KeyE') {
+          this.actionCatch();
+        } else if (code === 'KeyK' || code === 'KeyF') {
+          this.actionSpitInk();
+        } else if (code === 'KeyL' || code === 'KeyB') {
+          this.actionRingBell();
+        } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
+          this.actionTriggerFever();
+        }
+      });
+
+      window.addEventListener('keyup', e => {
+        const code = e.code;
+        if (code === 'KeyD' || code === 'ArrowRight') {
+          this.input.accel = false;
+        } else if (code === 'KeyA' || code === 'ArrowLeft') {
+          this.input.brake = false;
+        } else if (code === 'KeyS' || code === 'ArrowDown') {
+          this.input.wheelieOnly = false;
+        } else if (code === 'KeyW' || code === 'ArrowUp' || code === 'Space') {
+          this.input.jumpHeld = false;
+        }
+      });
+
+      // 画布直接交互：点鹈鹕逗弄 / 点空白绽梅 / 拖拽绘「虚墨风桥」
+      this.stageCanvas.addEventListener('pointerdown', e => {
+        if (this.gameOver) return;
+        const rect = this.stageCanvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const wx = sx + this.camX;
+        const wy = sy + this.camY;
+
+        // 判断是否点击了鹈鹕与单车本体
+        const pSX = this.pelican.wx - this.camX;
+        const pSY = this.pelican.wy - this.camY - 72;
+        if (Math.hypot(sx - pSX, sy - pSY) < 74) {
+          this.pelican.triggerPet();
+          this.audio.playPelicanHonk(false);
+          const quips = ['嘎~ 好风色', '囊中尚可藏鱼', '竹轮轻快！', '且听松风'];
+          const q = quips[Math.floor(Math.random() * quips.length)];
+          this.particles.spawnFloatText(this.pelican.wx + 10, this.pelican.wy - 155, q, PALETTE.UMBER, 17);
+          this.particles.spawnInkBloom(this.pelican.wx, this.pelican.wy - 95, PALETTE.GAMBOGE, 26);
+          return;
+        }
+
+        this.stageCanvas.setPointerCapture(e.pointerId);
+        this.paintGesture = {
+          id: e.pointerId,
+          startSX: sx,
+          startSY: sy,
+          dragDist: 0,
+          pts: [{ x: wx, y: wy }]
+        };
+      });
+
+      this.stageCanvas.addEventListener('pointermove', e => {
+        const rect = this.stageCanvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        this.mouseNormX = (sx / Math.max(this.vw, 1) - 0.5) * 2;
+        this.mouseNormY = (sy / Math.max(this.vh, 1) - 0.5) * 2;
+
+        if (!this.paintGesture || this.paintGesture.id !== e.pointerId) return;
+        const wx = sx + this.camX;
+        const wy = sy + this.camY;
+        const last = this.paintGesture.pts[this.paintGesture.pts.length - 1];
+        const segD = Math.hypot(wx - last.x, wy - last.y);
+
+        if (segD >= 14 && this.paintGesture.pts.length < 28) {
+          // 闯关模式下绘制虚墨风桥消耗微量墨韵值；禅意模式无限挥毫
+          if (this.mode === 'challenge' && this.inkMeter < 2.5) return;
+          if (this.mode === 'challenge') {
+            this.inkMeter = Math.max(0, this.inkMeter - 1.4);
+            this.updateInkstoneHUD();
+          }
+          this.paintGesture.dragDist += segD;
+          this.paintGesture.pts.push({ x: wx, y: wy });
+        }
+      });
+
+      const finishGesture = e => {
+        if (!this.paintGesture || this.paintGesture.id !== e.pointerId) return;
+        const g = this.paintGesture;
+        this.paintGesture = null;
+
+        if (g.dragDist > 22 && g.pts.length >= 2) {
+          // 落笔生成「虚墨风桥 / 飞白气流」
+          this.terrain.addInkBridge(g.pts);
+          this.audio.playPluck(5, 1.15, 0.18);
+          this.recordPaintAchievement();
+        } else {
+          // 单点空白：绽放水墨红梅或水面涟漪 + 古筝清越泛音
+          const p0 = g.pts[0];
+          const tSample = this.terrain.sample(p0.x, this.groundBaseY);
+          const isWater = (tSample.isPuddle && Math.abs(p0.y - tSample.y) < 35) ||
+                          (tSample.isChasm && p0.y > tSample.y - 10);
+          this.particles.spawnClickArt(p0.x, p0.y, isWater);
+          const noteIdx = Math.floor(clamp((1 - (p0.y - this.camY) / this.vh) * 10, 0, 10));
+          this.audio.playPluck(noteIdx, 1.25, 0.22);
+          if (isWater) this.audio.playSplash(1.2);
+          this.recordPaintAchievement();
+        }
+      };
+
+      this.stageCanvas.addEventListener('pointerup', finishGesture);
+      this.stageCanvas.addEventListener('pointercancel', finishGesture);
+
+      // 移动端水墨触控按钮绑定
+      const bindHoldBtn = (id, onDown, onUp) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const down = ev => {
+          ev.preventDefault();
+          el.classList.add('pressed');
+          onDown();
+        };
+        const up = ev => {
+          ev.preventDefault();
+          el.classList.remove('pressed');
+          onUp();
+        };
+        el.addEventListener('pointerdown', down);
+        el.addEventListener('pointerup', up);
+        el.addEventListener('pointerleave', up);
+        el.addEventListener('pointercancel', up);
+      };
+
+      bindHoldBtn('tbtn-accel', () => { this.input.accel = true; }, () => { this.input.accel = false; });
+      bindHoldBtn('tbtn-brake', () => { this.input.brake = true; }, () => { this.input.brake = false; });
+      bindHoldBtn('tbtn-jump', () => {
+        if (!this.input.jumpHeld) this.input.jumpJustPressed = true;
+        this.input.jumpHeld = true;
+      }, () => {
+        this.input.jumpHeld = false;
+      });
+      bindHoldBtn('tbtn-catch', () => this.actionCatch(), () => {});
+      bindHoldBtn('tbtn-spit', () => this.actionSpitInk(), () => {});
+      bindHoldBtn('tbtn-bell', () => this.actionRingBell(), () => {});
+
+      // 顶部与控制台 UI 交互
+      document.getElementById('tab-mode-zen').addEventListener('click', () => this.setMode('zen'));
+      document.getElementById('tab-mode-challenge').addEventListener('click', () => this.setMode('challenge'));
+
+      document.getElementById('btn-toggle-console').addEventListener('click', () => {
+        const collapsed = document.getElementById('scroll-console').classList.contains('collapsed');
+        this.setConsoleCollapsed(!collapsed);
+      });
+
+      document.getElementById('btn-mute-quick').addEventListener('click', () => {
+        const muted = this.audio.toggleMute();
+        document.getElementById('mute-icon').textContent = muted ? '✕' : '♪';
+        document.getElementById('mute-text').textContent = muted ? '静音' : '琴音';
+      });
+
+      document.getElementById('btn-pure-scroll').addEventListener('click', () => {
+        const pure = document.body.classList.toggle('pure-scroll');
+        document.getElementById('pure-text').textContent = pure ? '显卷' : '净卷';
+      });
+
+      document.querySelectorAll('.theme-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.themeMgr.setTheme(btn.dataset.theme);
+          this.audio.playPluck(4, 1.1, 0.16);
+        });
+      });
+
+      const speedSlider = document.getElementById('cruise-speed-slider');
+      speedSlider.addEventListener('input', () => {
+        this.cruiseScale = parseFloat(speedSlider.value);
+        const lbl = document.getElementById('speed-val-label');
+        lbl.textContent = this.cruiseScale < 0.85 ? '悠然' : this.cruiseScale > 1.2 ? '轻疾' : '适中';
+      });
+
+      document.getElementById('inkstone-btn').addEventListener('click', () => this.actionTriggerFever());
+      document.getElementById('btn-export-quick').addEventListener('click', () => CanvasExporter.exportScroll(this));
+      document.getElementById('btn-export-console').addEventListener('click', () => CanvasExporter.exportScroll(this));
+      document.getElementById('btn-gameover-export').addEventListener('click', () => CanvasExporter.exportScroll(this));
+
+      document.getElementById('btn-toggle-touch').addEventListener('click', () => {
+        document.body.classList.toggle('show-touch');
+      });
+
+      document.getElementById('btn-open-guide').addEventListener('click', () => {
+        document.getElementById('modal-guide').classList.add('open');
+      });
+
+      const openSealsModal = () => {
+        this.populateSealsModal();
+        document.getElementById('modal-seals').classList.add('open');
+      };
+      document.getElementById('btn-open-seals').addEventListener('click', openSealsModal);
+      document.getElementById('seal-corner-rack').addEventListener('click', openSealsModal);
+
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById(btn.dataset.closeModal).classList.remove('open');
+        });
+      });
+
+      document.getElementById('btn-gameover-retry').addEventListener('click', () => {
+        document.getElementById('modal-gameover').classList.remove('open');
+        this.resetRun();
+      });
+
+      document.getElementById('btn-gameover-zen').addEventListener('click', () => {
+        this.setMode('zen');
+      });
+    }
+
+    /* ---------------- 核心动作指令 ---------------- */
+    actionCatch() {
+      this.pelican.triggerCatch();
+      this.audio.playSplash(0.75);
+    }
+
+    actionSpitInk() {
+      if (this.pelican.pouchFish <= 0 && this.inkMeter < 12) {
+        this.particles.spawnFloatText(this.pelican.wx + 30, this.pelican.wy - 135, '囊中无墨', PALETTE.INK_LIGHT, 16);
+        return;
+      }
+      if (this.pelican.pouchFish > 0) {
+        this.pelican.pouchFish--;
+      } else {
+        this.inkMeter = Math.max(0, this.inkMeter - 12);
+      }
+      this.pelican.triggerCatch();
+      this.pelican.pouchSagVel -= 90;
+      this.inkOrbs.push({
+        wx: this.pelican.beakTipWorld.x,
+        wy: this.pelican.beakTipWorld.y,
+        vx: this.pelican.vx + 460,
+        vy: -25,
+        r: 10,
+        life: 1.4
+      });
+      this.audio.playPluck(3, 1.3, 0.2);
+      this.updateInkstoneHUD();
+    }
+
+    actionRingBell() {
+      this.audio.playBell();
+      const bx = this.pelican.wx + 24;
+      const by = this.pelican.wy - 88;
+      this.particles.spawnBellRipple(bx, by);
+
+      // 1. 震退靠近的顽皮墨鸦
+      for (const crow of this.crows) {
+        if (crow.fleeing) continue;
+        if (Math.hypot(crow.wx - bx, crow.wy - by) < 300) {
+          crow.fleeing = true;
+          crow.vx = 280;
+          crow.vy = -190;
+          this.addComboAndScore(45, '铃震寒鸦', crow.wx, crow.wy - 20, PALETTE.INK_THICK);
+          this.recordCrowDefeated();
+        }
+      }
+
+      // 2. 震落树梢隐藏的墨果 & 惊飞休憩麻雀群
+      for (const prop of this.props) {
+        const dist = Math.hypot(prop.wx - bx, prop.wy - by);
+        if (prop.type === 'branch' && !prop.shaken && dist < 310) {
+          prop.shaken = true;
+          for (let k = 0; k < 2; k++) {
+            this.kois.push({
+              kind: 'fruit',
+              wx: prop.wx - 15 + k * 32,
+              wy: prop.wy + 12,
+              vx: 35 + k * 20,
+              vy: -55,
+              gravity: 340,
+              rot: 0,
+              collected: false
+            });
+          }
+          this.particles.spawnFloatText(prop.wx, prop.wy - 16, '墨果摇落', PALETTE.GAMBOGE, 17);
+        } else if (prop.type === 'sparrows' && !prop.startled && dist < 310) {
+          prop.startled = true;
+          for (const sp of prop.birds) {
+            sp.vx = 130 + Math.random() * 140;
+            sp.vy = -160 - Math.random() * 110;
+          }
+          this.addComboAndScore(60, '鸣铃惊雀', prop.wx, prop.wy - 24, PALETTE.UMBER);
+          this.addInk(12);
+        }
+      }
+    }
+
+    actionTriggerFever() {
+      if (this.feverTimer > 0) return;
+      if (this.inkMeter < 100) {
+        this.particles.spawnFloatText(this.pelican.wx, this.pelican.wy - 145, '墨韵未满', PALETTE.INK_HEAVY, 16);
+        return;
+      }
+      this.inkMeter = 0;
+      this.feverTimer = 6.0;
+      this.audio.playGoldenArpeggio();
+      this.particles.spawnInkBloom(this.pelican.wx, this.pelican.wy - 70, PALETTE.CINNABAR, 95);
+      this.particles.spawnFloatText(this.pelican.wx + 30, this.pelican.wy - 160, '狂草 · 疾行飞墨！', PALETTE.CINNABAR, 26);
+      this.updateInkstoneHUD();
+    }
+
+    /* ---------------- 计分、连击与朱砂藏印系统 ---------------- */
+    addInk(amount) {
+      if (this.feverTimer > 0) return;
+      const wasReady = this.inkMeter >= 100;
+      this.inkMeter = clamp(this.inkMeter + amount, 0, 100);
+      if (!wasReady && this.inkMeter >= 100) {
+        this.audio.playLanternChime();
+        this.showToast('砚台墨满', '按 Shift 或点击砚台施展「狂草·疾行飞墨」');
+      }
+      this.updateInkstoneHUD();
+    }
+
+    addComboAndScore(basePts, label, wx, wy, color = PALETTE.INK_SCORCHED) {
+      this.combo++;
+      this.comboTimer = 4.6;
+      if (this.combo > this.bestCombo) this.bestCombo = this.combo;
+
+      const mult = (this.feverTimer > 0 ? 2 : 1) * (1 + Math.min(this.combo, 20) * 0.1);
+      const pts = Math.round(basePts * mult);
+      this.score += pts;
+
+      // 按当前连击阶梯逐级上行弹奏五声音阶泛音
+      this.audio.playPluck(Math.min(this.combo, PENTATONIC_HZ.length - 1), 1.15, 0.23);
+
+      if (label) {
+        this.particles.spawnFloatText(wx, wy, `${label} +${pts}`, color, 19);
+      }
+      this.updateChallengeHUD();
+    }
+
+    unlockSeal(id) {
+      if (this.unlockedSeals.has(id)) return;
+      const meta = SEALS_CATALOG.find(s => s.id === id);
+      if (!meta) return;
+      this.unlockedSeals.add(id);
+      localStorage.setItem('ink_pelican_seals_v1', JSON.stringify([...this.unlockedSeals]));
+      this.audio.playLanternChime();
+      this.showToast(`得镌新印【${meta.title}】`, meta.desc);
+      this.renderSealsRack();
+    }
+
+    recordCrowDefeated() {
+      this.totalCrowsDefeated++;
+      localStorage.setItem('ink_pelican_crows_v1', String(this.totalCrowsDefeated));
+      if (this.totalCrowsDefeated >= 5) this.unlockSeal('defeat_5_crow');
+    }
+
+    recordPaintAchievement() {
+      this.totalPaintCount++;
+      localStorage.setItem('ink_pelican_paints_v1', String(this.totalPaintCount));
+      if (this.totalPaintCount >= 8) this.unlockSeal('paint_8');
+    }
+
+    showToast(badge, text) {
+      const host = document.getElementById('toast-area');
+      const div = document.createElement('div');
+      div.className = 'ink-toast';
+      div.innerHTML = `<span class="seal-tag">${badge}</span><span>${text}</span>`;
+      host.appendChild(div);
+      setTimeout(() => {
+        div.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
+        div.style.opacity = '0';
+        div.style.transform = 'translateY(-10px)';
+        setTimeout(() => div.remove(), 380);
+      }, 2700);
+    }
+
+    /* ---------------- HUD 更新 ---------------- */
+    renderHeartsHUD() {
+      const box = document.getElementById('hud-hearts');
+      if (!box) return;
+      let html = '';
+      for (let i = 0; i < 3; i++) {
+        const lost = i >= this.hearts ? 'lost' : '';
+        html += `<svg class="bamboo-leaf ${lost}" viewBox="0 0 16 20"><path d="M8 1 C13 6 14 13 8 19 C2 13 3 6 8 1 Z" fill="#262624"/><line x1="8" y1="3" x2="8" y2="18" stroke="#EAE9E2" stroke-width="1"/></svg>`;
+      }
+      box.innerHTML = html;
+    }
+
+    getComboTitle(c) {
+      let res = COMBO_TITLES[0].name;
+      for (const item of COMBO_TITLES) {
+        if (c >= item.min) res = item.name;
+      }
+      return res;
+    }
+
+    updateChallengeHUD() {
+      const zhang = Math.floor(this.distanceZhang);
+      const distStr = zhang >= 150 ? `${(zhang / 150).toFixed(1)} 里 (${zhang}丈)` : `${zhang} 丈`;
+      document.getElementById('hud-distance').textContent = distStr;
+      document.getElementById('hud-fish').textContent = String(this.fishCaughtRun);
+      document.getElementById('hud-score').textContent = String(this.score);
+      const title = this.combo > 1 ? `${this.getComboTitle(this.combo)} ×${this.combo}` : '闲庭信步';
+      document.getElementById('combo-title-badge').textContent = title;
+    }
+
+    updateInkstoneHUD() {
+      const pct = this.feverTimer > 0 ? Math.round((this.feverTimer / 6.0) * 100) : Math.round(this.inkMeter);
+      document.getElementById('inkstone-fill').style.height = `${pct}%`;
+      document.getElementById('inkstone-pct').textContent = this.feverTimer > 0 ? `${this.feverTimer.toFixed(1)}s` : `${pct}%`;
+      document.getElementById('inkstone-title').textContent = this.feverTimer > 0 ? '狂草' : (pct >= 100 ? '挥毫' : '砚台');
+      document.getElementById('inkstone-btn').classList.toggle('ready', pct >= 100 || this.feverTimer > 0);
+      document.getElementById('meta-pouch-fish').textContent = String(this.pelican.pouchFish);
+    }
+
+    renderSealsRack() {
+      document.getElementById('seal-progress-label').textContent = `藏印 ${this.unlockedSeals.size}/${SEALS_CATALOG.length}`;
+      const rack = document.getElementById('seal-corner-rack');
+      rack.innerHTML = '';
+      SEALS_CATALOG.forEach(s => {
+        if (!this.unlockedSeals.has(s.id)) return;
+        const span = document.createElement('span');
+        span.className = 'mini-seal';
+        span.textContent = s.title;
+        rack.appendChild(span);
+      });
+    }
+
+    populateSealsModal() {
+      const grid = document.getElementById('seals-grid-container');
+      grid.innerHTML = '';
+      SEALS_CATALOG.forEach(s => {
+        const ok = this.unlockedSeals.has(s.id);
+        const card = document.createElement('div');
+        card.className = `seal-card ${ok ? 'unlocked' : ''}`;
+        card.innerHTML = `
+          <div class="seal-stamp-box">
+            <span>${s.chars[0]}</span><span>${s.chars[1]}</span>
+            <span>${s.chars[2]}</span><span>${s.chars[3]}</span>
+          </div>
+          <div style="font-weight:700;font-size:15px;margin-bottom:3px;">${s.title}</div>
+          <div class="seal-desc">${s.desc}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    /* ---------------- 生态实体生成与更新 ---------------- */
+    spawnKoi(wx, waterY, isGolden = false) {
+      this.kois.push({
+        kind: isGolden ? 'golden' : 'ink',
+        wx,
+        wy: waterY + 12,
+        vx: -35 + Math.random() * 45,
+        vy: -430 - Math.random() * 95,
+        gravity: 510,
+        rot: -1.1,
+        collected: false
+      });
+      this.audio.playSplash(isGolden ? 1.3 : 1.0);
+    }
+
+    populateChunkEntities(chunk) {
+      if (chunk.spawnedEntities || chunk.idx <= 0) return;
+      chunk.spawnedEntities = true;
+
+      const sx = chunk.startX;
+      // 1. 溪涧与浅水洼必定跃出墨鲤或稀世金鲤
+      if (chunk.type === 'chasm' || chunk.type === 'puddle') {
+        const midX = chunk.type === 'chasm' ? (chunk.chasmStart + chunk.chasmEnd) * 0.5 : (chunk.puddleStart + chunk.puddleEnd) * 0.5;
+        const isGold = hash1D(chunk.idx * 91.7) > 0.72;
+        this.kois.push({
+          kind: isGold ? 'golden' : 'ink',
+          wx: midX + 35,
+          wy: this.groundBaseY + 35,
+          vx: -25,
+          vy: -465,
+          gravity: 480,
+          rot: -1.1,
+          triggerWX: midX - 310,
+          waiting: true,
+          collected: false
+        });
+      }
+
+      // 2. 空中飘舞的朱砂花瓣或诗笺
+      if (hash1D(chunk.idx * 19.4) > 0.35) {
+        const px = sx + 220 + hash1D(chunk.idx * 7.3) * 480;
+        const py = this.terrain.sample(px, this.groundBaseY).y - 95 - hash1D(chunk.idx * 3.1) * 75;
+        this.kois.push({
+          kind: 'petal',
+          wx: px,
+          wy: py,
+          baseY: py,
+          vx: -28,
+          vy: 0,
+          gravity: 0,
+          rot: 0,
+          collected: false
+        });
+      }
+
+      // 3. 古风悬吊灯笼、藏果树枝与路边麻雀群
+      const propRoll = hash1D(chunk.idx * 31.1);
+      if (propRoll < 0.38) {
+        const lx = sx + 480;
+        const ly = this.terrain.sample(lx, this.groundBaseY).y - 168;
+        this.props.push({ type: 'lantern', wx: lx, wy: ly, hit: false, swing: 0, swingVel: 0 });
+      } else if (propRoll < 0.72 && chunk.type !== 'chasm') {
+        const bx = sx + 340;
+        const by = this.terrain.sample(bx, this.groundBaseY).y - 175;
+        this.props.push({ type: 'branch', wx: bx, wy: by, shaken: false });
+      } else if (chunk.type === 'slope') {
+        const spX = sx + 610;
+        const spY = this.terrain.sample(spX, this.groundBaseY).y;
+        const birds = [];
+        for (let b = 0; b < 4; b++) {
+          birds.push({ ox: b * 14, oy: 0, vx: 0, vy: 0, wingPhase: b * 1.4 });
+        }
+        this.props.push({ type: 'sparrows', wx: spX, wy: spY, startled: false, birds });
+      }
+
+      // 4. 闯关模式专属：青石路障/倒伏枯竹 与 斜掠捣乱墨鸦
+      if (this.mode === 'challenge') {
+        if (chunk.type === 'slope' && hash1D(chunk.idx * 57.3) > 0.32) {
+          const ox = sx + 460;
+          const oy = this.terrain.sample(ox, this.groundBaseY).y;
+          this.obstacles.push({
+            kind: hash1D(chunk.idx * 12.9) > 0.5 ? 'stone' : 'bamboo',
+            wx: ox,
+            wy: oy,
+            hit: false
+          });
+        }
+        if (hash1D(chunk.idx * 73.7) > 0.40) {
+          const cx = sx + 860;
+          const cy = this.terrain.sample(cx, this.groundBaseY).y - 195;
+          this.crows.push({
+            wx: cx,
+            wy: cy,
+            vx: -145 - hash1D(chunk.idx) * 55,
+            vy: 28,
+            flap: 0,
+            fleeing: false,
+            dead: false
+          });
+        }
+      }
+    }
+
+    handlePlayerDamage(reasonText) {
+      if (this.mode !== 'challenge' || this.feverTimer > 0 || this.pelican.invulnTimer > 0) return;
+
+      this.pelican.triggerStumble();
+      this.audio.playPelicanHonk(true);
+      this.combo = 0;
+
+      // 喉囊里的鱼滑稽颠飞一条
+      if (this.pelican.pouchFish > 0) {
+        this.pelican.pouchFish--;
+        this.flyingFish.push({
+          wx: this.pelican.headWorld.x + 15,
+          wy: this.pelican.headWorld.y,
+          vx: 85,
+          vy: -280,
+          rot: 0,
+          life: 1.5
+        });
+      }
+
+      this.hearts = Math.max(0, this.hearts - 1);
+      this.renderHeartsHUD();
+      this.updateChallengeHUD();
+      this.updateInkstoneHUD();
+      this.particles.spawnFloatText(this.pelican.wx, this.pelican.wy - 140, reasonText, PALETTE.CINNABAR, 20);
+      this.particles.spawnInkBloom(this.pelican.wx, this.pelican.wy - 40, PALETTE.INK_HEAVY, 48);
+
+      if (this.hearts <= 0) {
+        this.triggerGameOver();
+      }
+    }
+
+    triggerGameOver() {
+      this.gameOver = true;
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+        localStorage.setItem('ink_pelican_highscore_v1', String(this.highScore));
+      }
+      document.getElementById('sum-distance').textContent = `${Math.floor(this.distanceZhang)} 丈`;
+      document.getElementById('sum-fish').textContent = `${this.fishCaughtRun} 尾`;
+      document.getElementById('sum-score').textContent = String(this.score);
+      document.getElementById('sum-best-combo').textContent = this.getComboTitle(this.bestCombo);
+      document.getElementById('sum-high-score').textContent = String(this.highScore);
+      document.getElementById('modal-gameover').classList.add('open');
+    }
+
+    /* ---------------- 每帧主更新循环 ---------------- */
+    loop(now) {
+      let dt = (now - this.lastFrameTime) / 1000;
+      this.lastFrameTime = now;
+      // 严守性能红线：钳制最大时间步长 0.05s 防止切屏瞬移
+      dt = clamp(dt, 0.001, 0.05);
+
+      // 金鲤入囊 0.25 秒轻微慢动作顿帧水墨特写（Hitstop）
+      if (this.hitstopTimer > 0) {
+        this.hitstopTimer -= dt;
+        this.goldenFlashTimer = Math.max(0, this.goldenFlashTimer - dt);
+        dt *= 0.16;
+      } else if (this.goldenFlashTimer > 0) {
+        this.goldenFlashTimer = Math.max(0, this.goldenFlashTimer - dt);
+      }
+
+      if (!this.paused && !this.gameOver) {
+        this.updateSimulation(dt);
+      } else {
+        this.themeMgr.update(dt);
+      }
+
+      this.renderFrame();
+      this.input.jumpJustPressed = false;
+      requestAnimationFrame(ts => this.loop(ts));
+    }
+
+    updateSimulation(dt) {
+      this.elapsedTime += dt;
+      this.themeMgr.update(dt);
+
+      const feverActive = this.feverTimer > 0;
+      if (feverActive) {
+        this.feverTimer = Math.max(0, this.feverTimer - dt);
+        this.updateInkstoneHUD();
+      }
+
+      // 预生成前方视野区块的互动实体
+      const aheadChunkIdx = Math.floor((this.pelican.wx + this.vw + 350) / this.terrain.chunkSize);
+      const currChunkIdx = Math.floor(this.pelican.wx / this.terrain.chunkSize);
+      for (let idx = currChunkIdx; idx <= aheadChunkIdx; idx++) {
+        this.populateChunkEntities(this.terrain.getChunk(idx));
+      }
+
+      // 更新鹈鹕与竹节单车动力学
+      const pState = this.pelican.update(
+        dt,
+        this.elapsedTime,
+        this.input,
+        this.terrain,
+        this.groundBaseY,
+        this.cruiseScale,
+        feverActive,
+        this.particles,
+        this.audio
+      );
+
+      // 落入断桥溪涧恢复处理
+      if (pState.fellInChasm) {
+        const curChunk = this.terrain.getChunk(currChunkIdx);
+        const safeWX = (curChunk.type === 'chasm' ? curChunk.chasmEnd + 36 : this.pelican.wx + 160);
+        const safeWY = this.terrain.sample(safeWX, this.groundBaseY).y - 24;
+        this.particles.spawnLandingSplash(this.pelican.wx, this.groundBaseY + 42, true);
+        this.audio.playSplash(0.7);
+
+        this.pelican.wx = safeWX;
+        this.pelican.wy = safeWY;
+        this.pelican.vy = -210;
+        if (this.mode === 'challenge' && !feverActive) {
+          this.handlePlayerDamage('失足落涧');
+        } else {
+          this.particles.spawnFloatText(safeWX, safeWY - 110, '清风托起', PALETTE.INDIGO, 18);
+        }
+      }
+
+      // 更新里程、滑翔与孤轮翘头成就检测
+      this.distanceZhang = Math.max(this.distanceZhang, (this.pelican.wx - this.startWX) / 14);
+      if (this.distanceZhang >= 500) this.unlockSeal('ride_500');
+
+      if (this.pelican.gliding) {
+        this.totalGlideTime += dt;
+        if (this.totalGlideTime >= 6.0) {
+          localStorage.setItem('ink_pelican_glide_v1', String(this.totalGlideTime));
+          this.unlockSeal('glide_6s');
+        }
+      }
+
+      if (this.wheelieToastCooldown > 0) this.wheelieToastCooldown -= dt;
+      if (this.pelican.wheelieHoldTime > 0.45) {
+        this.addInk(13 * dt);
+        if (this.wheelieToastCooldown <= 0) {
+          this.wheelieToastCooldown = 1.35;
+          this.addComboAndScore(35, '绝技 · 独轮行', this.pelican.wx, this.pelican.wy - 150, PALETTE.CINNABAR);
+        }
+        if (this.pelican.wheelieHoldTime >= 3.0) {
+          this.unlockSeal('wheelie_3s');
+        }
+      }
+
+      // 连击衰减计时
+      if (this.combo > 0) {
+        this.comboTimer -= dt;
+        if (this.comboTimer <= 0) {
+          this.combo = 0;
+          this.updateChallengeHUD();
+        }
+      }
+
+      // 定时补充禅意与闯关前方的随机跃水锦鲤
+      if (Math.random() < dt * 0.55) {
+        const spawnX = this.pelican.wx + this.vw * 0.72 + Math.random() * 220;
+        const smp = this.terrain.sample(spawnX, this.groundBaseY);
+        if (smp.isPuddle || smp.isChasm || Math.random() < 0.35) {
+          const isGold = Math.random() < 0.18;
+          this.spawnKoi(spawnX, smp.y + 8, isGold);
+        }
+      }
+
+      // 更新跃水锦鲤、花瓣、墨果与张喙吞食判定
+      const beak = this.pelican.beakTipWorld;
+      const mouthOpen = this.pelican.mouthOpenTimer > 0 || feverActive;
+      for (let i = this.kois.length - 1; i >= 0; i--) {
+        const k = this.kois[i];
+        if (k.waiting) {
+          if (this.pelican.wx >= k.triggerWX) {
+            k.waiting = false;
+            this.audio.playSplash(k.kind === 'golden' ? 1.35 : 1.0);
+          } else {
+            continue;
+          }
+        }
+
+        // 狂草爆发状态自动磁吸周围墨鲤与花瓣！
+        if (feverActive && Math.hypot(k.wx - beak.x, k.wy - beak.y) < 260) {
+          k.wx = lerp(k.wx, beak.x, clamp(dt * 11, 0, 1));
+          k.wy = lerp(k.wy, beak.y, clamp(dt * 11, 0, 1));
+        } else if (k.kind === 'petal') {
+          k.wx += k.vx * dt;
+          k.wy = k.baseY + Math.sin(this.elapsedTime * 3.2 + k.wx * 0.02) * 18;
+          k.rot += 2.2 * dt;
+        } else {
+          k.vy += k.gravity * dt;
+          k.wx += k.vx * dt;
+          k.wy += k.vy * dt;
+          k.rot = Math.atan2(k.vy, k.vx - 80);
+        }
+
+        // 吞入大喙判定（张嘴时吸附半径宽裕，手感丝滑爽快）
+        const catchRadius = mouthOpen ? 68 : 30;
+        const dBeak = Math.hypot(k.wx - beak.x, k.wy - beak.y);
+        const dHead = Math.hypot(k.wx - this.pelican.headWorld.x, k.wy - this.pelican.headWorld.y);
+
+        if (dBeak < catchRadius || (mouthOpen && dHead < 58)) {
+          this.pelican.triggerCatch();
+          this.pelican.pouchSagVel += 135;
+
+          if (k.kind === 'golden') {
+            this.pelican.pouchFish++;
+            this.fishCaughtRun++;
+            this.hitstopTimer = 0.25; // 0.25s 慢动作水墨顿帧特写！
+            this.goldenFlashTimer = 0.45;
+            this.addInk(34);
+            this.audio.playGoldenArpeggio();
+            this.addComboAndScore(180, '稀世金鲤！', k.wx, k.wy - 18, PALETTE.GAMBOGE);
+            this.particles.spawnInkBloom(k.wx, k.wy, PALETTE.GAMBOGE, 64);
+          } else if (k.kind === 'ink') {
+            this.pelican.pouchFish++;
+            this.fishCaughtRun++;
+            this.addInk(18);
+            this.addComboAndScore(80, '墨鲤入囊', k.wx, k.wy - 14, PALETTE.INK_SCORCHED);
+            this.particles.spawnInkBloom(k.wx, k.wy, PALETTE.INK_THICK, 42);
+          } else if (k.kind === 'fruit') {
+            this.addInk(20);
+            this.addComboAndScore(70, '甘露墨果', k.wx, k.wy - 14, PALETTE.INDIGO);
+            this.particles.spawnInkBloom(k.wx, k.wy, PALETTE.INDIGO, 36);
+          } else {
+            this.addInk(12);
+            this.addComboAndScore(50, '衔花得句', k.wx, k.wy - 14, PALETTE.CINNABAR);
+            this.particles.spawnInkBloom(k.wx, k.wy, PALETTE.CINNABAR, 32);
+          }
+
+          if (this.fishCaughtRun >= 10) this.unlockSeal('catch_10_fish');
+          this.updateInkstoneHUD();
+          this.kois.splice(i, 1);
+          continue;
+        }
+
+        if (k.wy > this.groundBaseY + 180 || k.wx < this.camX - 240) {
+          this.kois.splice(i, 1);
+        }
+      }
+
+      // 更新破障墨球与灯笼/墨鸦交互
+      for (let i = this.inkOrbs.length - 1; i >= 0; i--) {
+        const orb = this.inkOrbs[i];
+        orb.life -= dt;
+        orb.wx += orb.vx * dt;
+        orb.wy += orb.vy * dt;
+        orb.vy += 110 * dt;
+
+        let consumed = false;
+        // 击散墨鸦
+        for (const crow of this.crows) {
+          if (crow.dead) continue;
+          if (Math.hypot(orb.wx - crow.wx, orb.wy - crow.wy) < 42) {
+            crow.dead = true;
+            consumed = true;
+            this.particles.spawnCrowFeathers(crow.wx, crow.wy);
+            this.addComboAndScore(120, '破障惊鸦', crow.wx, crow.wy - 20, PALETTE.CINNABAR);
+            this.addInk(16);
+            this.recordCrowDefeated();
+            break;
+          }
+        }
+
+        // 敲响悬吊古风灯笼
+        if (!consumed) {
+          for (const prop of this.props) {
+            if (prop.type === 'lantern' && Math.hypot(orb.wx - prop.wx, orb.wy - prop.wy) < 44) {
+              prop.hit = true;
+              prop.swingVel = 9.5;
+              consumed = true;
+              this.audio.playLanternChime();
+              this.particles.spawnInkBloom(prop.wx, prop.wy, PALETTE.CINNABAR, 58);
+              this.addComboAndScore(160, '墨点红灯', prop.wx, prop.wy - 28, PALETTE.CINNABAR);
+              this.addInk(24);
+              break;
+            }
+          }
+        }
+
+        if (consumed || orb.life <= 0) {
+          this.inkOrbs.splice(i, 1);
+        }
+      }
+
+      // 更新顽皮墨鸦与主角碰撞
+      for (let i = this.crows.length - 1; i >= 0; i--) {
+        const crow = this.crows[i];
+        if (crow.dead || crow.wx < this.camX - 220 || crow.wy < -200) {
+          this.crows.splice(i, 1);
+          continue;
+        }
+        crow.flap += dt * 15;
+        crow.wx += crow.vx * dt;
+        crow.wy += (crow.fleeing ? crow.vy : Math.sin(this.elapsedTime * 4 + i) * 35 + crow.vy) * dt;
+
+        // 保持在地面上方合理俯冲高度
+        const gY = this.terrain.sample(crow.wx, this.groundBaseY).y;
+        if (!crow.fleeing && crow.wy > gY - 82) {
+          crow.wy = gY - 82;
+          crow.vy = -15;
+        }
+
+        if (!crow.fleeing) {
+          const hitDist = Math.hypot(crow.wx - this.pelican.headWorld.x, crow.wy - (this.pelican.wy - 88));
+          if (hitDist < 42) {
+            if (feverActive) {
+              crow.dead = true;
+              this.particles.spawnCrowFeathers(crow.wx, crow.wy);
+              this.addComboAndScore(100, '狂草震鸦', crow.wx, crow.wy - 20, PALETTE.CINNABAR);
+              this.recordCrowDefeated();
+            } else {
+              crow.fleeing = true;
+              crow.vy = -180;
+              this.handlePlayerDamage('寒鸦惊扰');
+            }
+          }
+        }
+      }
+
+      // 更新青石路障与倒伏枯竹碰撞
+      for (let i = this.obstacles.length - 1; i >= 0; i--) {
+        const ob = this.obstacles[i];
+        if (ob.wx < this.camX - 240) {
+          this.obstacles.splice(i, 1);
+          continue;
+        }
+        if (!ob.hit && Math.abs(ob.wx - this.pelican.wx) < 38 && this.pelican.wy > ob.wy - 30) {
+          ob.hit = true;
+          if (feverActive) {
+            this.particles.spawnInkBloom(ob.wx, ob.wy - 14, PALETTE.INK_SCORCHED, 46);
+            this.addComboAndScore(65, '踏碎枯障', ob.wx, ob.wy - 36, PALETTE.INK_SCORCHED);
+          } else {
+            this.handlePlayerDamage('青石颠簸');
+          }
+        }
+      }
+
+      // 更新灯笼摆动、惊飞麻雀与颠飞锦鲤
+      for (let i = this.props.length - 1; i >= 0; i--) {
+        const pr = this.props[i];
+        if (pr.wx < this.camX - 300) {
+          this.props.splice(i, 1);
+          continue;
+        }
+        if (pr.type === 'lantern') {
+          const acc = -22 * pr.swing - 2.6 * pr.swingVel;
+          pr.swingVel += acc * dt;
+          pr.swing += pr.swingVel * dt;
+        } else if (pr.type === 'sparrows' && pr.startled) {
+          for (const b of pr.birds) {
+            b.ox += b.vx * dt;
+            b.oy += b.vy * dt;
+            b.wingPhase += dt * 24;
+          }
+        }
+      }
+
+      for (let i = this.flyingFish.length - 1; i >= 0; i--) {
+        const ff = this.flyingFish[i];
+        ff.life -= dt;
+        ff.vy += 620 * dt;
+        ff.wx += ff.vx * dt;
+        ff.wy += ff.vy * dt;
+        ff.rot += 8 * dt;
+        if (ff.life <= 0) this.flyingFish.splice(i, 1);
+      }
+
+      // 镜头平滑跟随主角（结合车速前瞻与鼠标 3D 视差微移）
+      const leadRatio = this.vw < 600 ? 0.27 : 0.29;
+      const targetCamX = this.pelican.wx - this.vw * leadRatio + (this.pelican.vx - 200) * 0.16;
+      const targetCamY = clamp((this.pelican.wy - this.groundBaseY) * 0.35, -95, 55);
+      this.camX = lerp(this.camX, targetCamX, clamp(dt * 8.5, 0, 1));
+      this.camY = lerp(this.camY, targetCamY, clamp(dt * 5.0, 0, 1));
+
+      // 更新地形虚墨桥、粒子系统与 Web Audio 动态音景
+      const midSample = this.terrain.sample(this.pelican.wx, this.groundBaseY);
+      this.terrain.update(dt, this.camX);
+      this.particles.update(dt, this.vw, this.vh, this.pelican.vx, midSample.wind);
+      this.audio.update(dt, this.pelican.vx, this.pelican.grounded, feverActive);
+
+      if (this.mode === 'challenge') {
+        this.updateChallengeHUD();
+      }
+    }
+
+    /* =======================================================================
+     * 五层山水 3D 视差与全场景水墨渲染管线
+     * ======================================================================= */
+    renderFrame() {
+      const ctx = this.sCtx;
+      const w = this.vw;
+      const h = this.vh;
+      const ts = this.themeMgr.state;
+      const fever = this.feverTimer > 0;
+
+      ctx.save();
+      ctx.scale(this.dpr, this.dpr);
+
+      // ---------- 0. 宣纸底色渐变 + 无缝生宣纤维暗纹茶渍叠层 + 边缘柔和暗角 ----------
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+      if (fever) {
+        skyGrad.addColorStop(0, '#DFDDD3');
+        skyGrad.addColorStop(1, '#F3F1E8');
+      } else {
+        skyGrad.addColorStop(0, rgbToCss(ts.paperTop));
+        skyGrad.addColorStop(1, rgbToCss(ts.paperBot));
+      }
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const pat = this.themeMgr.getPattern(ctx);
+      if (pat) {
+        ctx.save();
+        ctx.translate(-(this.camX * 0.08) % 512, 0);
+        ctx.fillStyle = pat;
+        ctx.fillRect(-512, 0, w + 1024, h);
+        ctx.restore();
+      }
+
+      // 鼠标/车身倾斜带来的细腻 3D 视差偏移量
+      const parX = this.mouseNormX * 16;
+      const parY = this.mouseNormY * 9 + this.pelican.totalAngle * 14;
+
+      // ---------- 第 1 层：远景天幕层（淡月/朱砂残阳 + 远山淡墨剪影 + 留白烟云） ----------
+      const sunX = w * 0.74 - parX * 0.35;
+      const sunY = h * 0.21 - parY * 0.35;
+      ctx.save();
+      ctx.fillStyle = rgbToCss(ts.sunColor, ts.sunAlpha);
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, Math.min(w, h) * 0.068, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+
+      // 两重水墨远山与山腰留白烟云晕染
+      this.drawMountainLayer(ctx, w, h, this.camX * 0.09 + parX * 0.5, h * 0.50 + parY * 0.3, 115, 0.0023, rgbToCss(ts.mountainFar, 0.28), ts.paperBot);
+      this.drawMountainLayer(ctx, w, h, this.camX * 0.18 + parX * 0.9, h * 0.58 + parY * 0.5, 92, 0.0036, rgbToCss(ts.mountainMid, 0.42), ts.paperBot);
+
+      // ---------- 第 2 层：中远景人文层（江南飞檐亭台、山寺宝塔、远桥孤舟） ----------
+      this.drawCulturalLayer(ctx, w, h, this.camX * 0.32 + parX * 1.4, h * 0.62 + parY * 0.7, ts);
+
+      // ---------- 第 3 层：中景生态层（随风摇曳垂柳、水墨芦苇荡、竹林与踏雪红梅） ----------
+      this.drawEcologyLayer(ctx, w, h, this.camX * 0.58 + parX * 2.1, h * 0.69 + parY * 0.9, ts);
+
+      // ---------- 第 4a 层：主角与地形交互层（溪涧碧水、水洼实时倒影、石拱桥、青石地形、互动实体） ----------
+      this.drawTerrainAndEntities(ctx, w, h, ts, fever);
+
+      // 世界层湿宣水墨径向渗透与点墨红梅
+      this.particles.drawStageEffects(ctx, this.camX, this.camY);
+
+      // 金鲤入囊慢动作水墨金色微光特写晕边
+      if (this.goldenFlashTimer > 0) {
+        ctx.fillStyle = `rgba(217, 164, 65, ${(this.goldenFlashTimer * 0.32).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // 宣纸四周柔和古画暗角
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.36, w * 0.5, h * 0.5, Math.max(w, h) * 0.76);
+      vig.addColorStop(0, 'rgba(38, 36, 30, 0)');
+      vig.addColorStop(1, 'rgba(38, 36, 30, 0.14)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.restore();
+
+      // ---------- 第 4b 层：更新 SVG 水墨滤镜主角鹈鹕与竹节单车 ----------
+      const midSample = this.terrain.sample(this.pelican.wx, this.groundBaseY);
+      this.pelican.syncSVG(this.camX, this.camY, this.elapsedTime, fever, midSample.wind < -30);
+
+      // ---------- 第 5 层：前景虚化墨竹叶、雨雪枫叶粒子、声波涟漪与书法浮字 ----------
+      this.fCtx.save();
+      this.fCtx.scale(this.dpr, this.dpr);
+      this.particles.drawForeground(
+        this.fCtx,
+        w,
+        h,
+        this.camX,
+        this.camY,
+        this.themeMgr.target.weatherType,
+        fever
+      );
+      this.fCtx.restore();
+    }
+
+    drawMountainLayer(ctx, w, h, scrollX, baseY, amp, freq, fillCss, mistRgb) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w + 16; x += 16) {
+        const wx = x + scrollX;
+        const ridge =
+          Math.sin(wx * freq) * amp * 0.55 +
+          Math.sin(wx * freq * 2.3 + 1.9) * amp * 0.25 +
+          (smoothNoise1D(wx * freq * 0.9) - 0.5) * amp * 0.75;
+        ctx.lineTo(x, baseY - Math.abs(ridge));
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(0, baseY - amp, 0, baseY + 85);
+      grad.addColorStop(0, fillCss);
+      grad.addColorStop(0.75, rgbToCss(mistRgb, 0.15));
+      grad.addColorStop(1, rgbToCss(mistRgb, 0));
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawCulturalLayer(ctx, w, h, scrollX, baseY, ts) {
+      const spacing = 560;
+      const firstIdx = Math.floor((scrollX - 160) / spacing);
+      const lastIdx = Math.floor((scrollX + w + 160) / spacing);
+
+      ctx.save();
+      const silColor = rgbToCss(ts.mountainMid, 0.44);
+      ctx.fillStyle = silColor;
+      ctx.strokeStyle = silColor;
+
+      for (let idx = firstIdx; idx <= lastIdx; idx++) {
+        const sx = idx * spacing - scrollX + 220;
+        const kind = Math.abs(idx) % 3;
+        const sy = baseY - (hash1D(idx * 11.7) * 28);
+
+        if (kind === 0) {
+          // 山寺五层飞檐宝塔
+          for (let lv = 0; lv < 5; lv++) {
+            const rw = 30 - lv * 4.5;
+            const ly = sy - lv * 15;
+            ctx.beginPath();
+            ctx.moveTo(sx - rw - 6, ly);
+            ctx.quadraticCurveTo(sx, ly - 7, sx + rw + 6, ly);
+            ctx.lineTo(sx + rw * 0.75, ly - 9);
+            ctx.lineTo(sx - rw * 0.75, ly - 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillRect(sx - rw * 0.65, ly, rw * 1.3, 8);
+          }
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 74);
+          ctx.lineTo(sx, sy - 86);
+          ctx.stroke();
+        } else if (kind === 1) {
+          // 江南飞檐翘角凉亭
+          ctx.beginPath();
+          ctx.moveTo(sx - 34, sy - 22);
+          ctx.quadraticCurveTo(sx, sy - 44, sx + 34, sy - 22);
+          ctx.quadraticCurveTo(sx, sy - 28, sx - 34, sy - 22);
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx - 18, sy - 22);
+          ctx.lineTo(sx - 18, sy + 6);
+          ctx.moveTo(sx + 18, sy - 22);
+          ctx.lineTo(sx + 18, sy + 6);
+          ctx.stroke();
+        } else {
+          // 烟波孤舟与渔翁斗笠剪影
+          const bob = Math.sin(this.elapsedTime * 1.8 + idx) * 2.5;
+          const by = baseY + 18 + bob;
+          ctx.beginPath();
+          ctx.moveTo(sx - 32, by);
+          ctx.quadraticCurveTo(sx, by + 10, sx + 34, by - 2);
+          ctx.lineTo(sx + 20, by - 4);
+          ctx.quadraticCurveTo(sx, by - 11, sx - 12, by - 4);
+          ctx.closePath();
+          ctx.fill();
+          // 水面淡淡舟影横纹
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx - 38, by + 7);
+          ctx.lineTo(sx + 38, by + 7);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    drawEcologyLayer(ctx, w, h, scrollX, baseY, ts) {
+      const spacing = 310;
+      const firstIdx = Math.floor((scrollX - 140) / spacing);
+      const lastIdx = Math.floor((scrollX + w + 140) / spacing);
+      const isSnow = this.themeMgr.currentKey === 'snow';
+      const isAutumn = this.themeMgr.currentKey === 'autumn';
+
+      ctx.save();
+      const tone = rgbToCss(ts.foliageTint, 0.46);
+
+      for (let idx = firstIdx; idx <= lastIdx; idx++) {
+        const sx = idx * spacing - scrollX + 120;
+        const kind = Math.abs(idx) % 3;
+        const sway = Math.sin(this.elapsedTime * 1.6 + idx) * 8;
+
+        if (kind === 0) {
+          // 苍劲水墨古柳（或雪天老干疏枝红梅）：锥度树干 + 虬曲分枝
+          ctx.fillStyle = tone;
+          ctx.strokeStyle = tone;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx - 9, baseY + 38);
+          ctx.quadraticCurveTo(sx - 12, baseY - 24, sx + 8, baseY - 86);
+          ctx.lineTo(sx + 13, baseY - 84);
+          ctx.quadraticCurveTo(sx - 2, baseY - 20, sx + 5, baseY + 38);
+          ctx.closePath();
+          ctx.fill();
+
+          // 左侧斜逸古枝
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.moveTo(sx - 2, baseY - 40);
+          ctx.quadraticCurveTo(sx - 22, baseY - 68, sx - 42, baseY - 82);
+          ctx.moveTo(sx + 4, baseY - 60);
+          ctx.quadraticCurveTo(sx + 24, baseY - 78, sx + 40, baseY - 86);
+          ctx.stroke();
+
+          if (isSnow) {
+            // 踏雪寻梅：苍枝点染朱砂红梅
+            ctx.fillStyle = 'rgba(200, 62, 43, 0.78)';
+            const plumPts = [[-40, -82], [-30, -76], [-18, -68], [10, -86], [24, -81], [38, -86], [4, -74]];
+            for (const [ox, oy] of plumPts) {
+              ctx.beginPath();
+              ctx.arc(sx + ox, baseY + oy, 3.3, 0, TAU);
+              ctx.fill();
+            }
+          } else {
+            // 烟柳画桥：柔美弧线垂柳丝绦与细叶点簇
+            ctx.lineWidth = 1.15;
+            for (let s = -4; s <= 4; s++) {
+              const bx = sx + s * 10;
+              const by = baseY - 82 + Math.abs(s) * 3.5;
+              const len = 54 + (Math.abs(s) % 3) * 14;
+              ctx.beginPath();
+              ctx.moveTo(bx, by);
+              ctx.bezierCurveTo(
+                bx + sway * 0.3, by + len * 0.35,
+                bx + sway * 0.9, by + len * 0.7,
+                bx + sway * 1.45, by + len
+              );
+              ctx.stroke();
+            }
+            if (isAutumn) {
+              ctx.fillStyle = 'rgba(200, 62, 43, 0.30)';
+              ctx.beginPath();
+              ctx.ellipse(sx, baseY - 78, 36, 16, -0.08, 0, TAU);
+              ctx.fill();
+            }
+          }
+        } else if (kind === 1) {
+          // 水墨潇湘竹林
+          ctx.strokeStyle = tone;
+          for (let b = 0; b < 3; b++) {
+            const bx = sx + b * 14 - 14;
+            const bh = 78 + (b % 2) * 26;
+            ctx.lineWidth = 2.6 - b * 0.4;
+            ctx.beginPath();
+            ctx.moveTo(bx, baseY + 35);
+            ctx.quadraticCurveTo(bx + sway * 0.3, baseY - bh * 0.5, bx + sway * 0.7, baseY - bh);
+            ctx.stroke();
+
+            // 竹叶撇捺笔触
+            ctx.fillStyle = tone;
+            ctx.beginPath();
+            ctx.ellipse(bx + sway * 0.7 + 9, baseY - bh + 8, 10, 2.6, 0.35, 0, TAU);
+            ctx.ellipse(bx + sway * 0.7 - 8, baseY - bh + 16, 9, 2.4, -0.4, 0, TAU);
+            ctx.fill();
+          }
+        } else {
+          // 成片水墨芦苇荡
+          ctx.strokeStyle = tone;
+          ctx.lineWidth = 1.3;
+          for (let r = 0; r < 8; r++) {
+            const rx = sx - 28 + r * 8;
+            const rh = 28 + (r % 3) * 9;
+            ctx.beginPath();
+            ctx.moveTo(rx, baseY + 32);
+            ctx.quadraticCurveTo(rx + sway * 0.4, baseY + 32 - rh * 0.5, rx + sway, baseY + 32 - rh);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    drawTerrainAndEntities(ctx, w, h, ts, fever) {
+      const startWX = this.camX - 60;
+      const endWX = this.camX + w + 60;
+
+      // 1. 顺风墨带 / 逆风飘逸风纹渲染
+      const centerSample = this.terrain.sample(this.pelican.wx, this.groundBaseY);
+      if (centerSample.wind !== 0) {
+        ctx.save();
+        const isTail = centerSample.wind > 0;
+        ctx.strokeStyle = isTail ? 'rgba(59, 91, 109, 0.24)' : 'rgba(158, 98, 64, 0.24)';
+        ctx.lineWidth = 1.8;
+        for (let i = 0; i < 4; i++) {
+          const wy = this.groundBaseY - 85 - i * 42;
+          const phase = this.elapsedTime * (isTail ? 5 : -5) + i;
+          const sx0 = ((i * 260 + this.elapsedTime * centerSample.wind * 1.6) % (w + 260));
+          const xDraw = sx0 < -130 ? sx0 + w + 260 : sx0 - 130;
+          ctx.beginPath();
+          ctx.moveTo(xDraw, wy - this.camY);
+          ctx.bezierCurveTo(
+            xDraw + 55, wy - this.camY + Math.sin(phase) * 16,
+            xDraw + 110, wy - this.camY - Math.sin(phase) * 16,
+            xDraw + 165, wy - this.camY
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 2. 遍历可见区块绘制：断桥溪涧流水、江南石拱桥拱券与栏杆、浅水洼镜面与实时倒影
+      const firstChunk = Math.floor(startWX / this.terrain.chunkSize);
+      const lastChunk = Math.floor(endWX / this.terrain.chunkSize);
+
+      for (let cIdx = firstChunk; cIdx <= lastChunk; cIdx++) {
+        const ch = this.terrain.getChunk(cIdx);
+        if (ch.type === 'chasm') {
+          const sx1 = ch.chasmStart - this.camX;
+          const sx2 = ch.chasmEnd - this.camX;
+          const wy = this.groundBaseY + 38 - this.camY;
+
+          // 溪涧碧水波光与水面倒影
+          ctx.save();
+          const wGrad = ctx.createLinearGradient(0, wy, 0, h);
+          wGrad.addColorStop(0, rgbToCss(ts.waterTint, 0.36));
+          wGrad.addColorStop(1, rgbToCss(ts.waterTint, 0.08));
+          ctx.fillStyle = wGrad;
+          ctx.fillRect(sx1 - 16, wy, (sx2 - sx1) + 32, h - wy);
+
+          ctx.strokeStyle = rgbToCss(ts.waterTint, 0.55);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let x = sx1 - 10; x <= sx2 + 10; x += 12) {
+            const waveY = wy + Math.sin(x * 0.08 + this.elapsedTime * 4.5) * 2.5;
+            if (x === sx1 - 10) ctx.moveTo(x, waveY);
+            else ctx.lineTo(x, waveY);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // 飞跃断桥溪涧时实时映射鹈鹕单车水中淡墨倒影
+          if (this.pelican.wx > ch.chasmStart - 40 && this.pelican.wx < ch.chasmEnd + 40) {
+            this.pelican.drawWaterReflection(ctx, this.camX, this.camY, this.groundBaseY + 38, this.elapsedTime);
+          }
+
+          // 两侧断桥古木残桩
+          const yL = this.terrain.sample(ch.chasmStart, this.groundBaseY).y - this.camY;
+          const yR = this.terrain.sample(ch.chasmEnd, this.groundBaseY).y - this.camY;
+          ctx.fillStyle = PALETTE.UMBER;
+          ctx.fillRect(sx1 - 8, yL - 18, 7, 26);
+          ctx.fillRect(sx2 + 1, yR - 16, 7, 24);
+        } else if (ch.type === 'puddle') {
+          const sx1 = ch.puddleStart - this.camX;
+          const sx2 = ch.puddleEnd - this.camX;
+          const midY = this.terrain.sample((ch.puddleStart + ch.puddleEnd) * 0.5, this.groundBaseY).y;
+          const sy = midY - this.camY;
+
+          // 浅水洼花青镜面渲染
+          ctx.save();
+          ctx.fillStyle = rgbToCss(ts.waterTint, 0.24);
+          ctx.beginPath();
+          ctx.ellipse((sx1 + sx2) * 0.5, sy + 2, (sx2 - sx1) * 0.5, 9, 0, 0, TAU);
+          ctx.fill();
+
+          // 主角经过水洼时绘制实时水墨涟漪倒影！
+          if (this.pelican.wx >= ch.puddleStart - 50 && this.pelican.wx <= ch.puddleEnd + 50) {
+            this.pelican.drawWaterReflection(ctx, this.camX, this.camY, midY, this.elapsedTime);
+          }
+          ctx.restore();
+        }
+      }
+
+      // 3. 连续水墨皴擦山石地面与青石板坡面
+      ctx.save();
+      const step = 10;
+      let inSpan = false;
+      ctx.beginPath();
+      let spanStartSX = 0;
+
+      const flushSpan = (lastSX) => {
+        if (!inSpan) return;
+        ctx.lineTo(lastSX, h + 40);
+        ctx.lineTo(spanStartSX, h + 40);
+        ctx.closePath();
+
+        const gGrad = ctx.createLinearGradient(0, this.groundBaseY - 70 - this.camY, 0, h);
+        gGrad.addColorStop(0, fever ? 'rgba(18, 18, 16, 0.34)' : 'rgba(74, 74, 70, 0.25)');
+        gGrad.addColorStop(0.38, 'rgba(140, 139, 132, 0.14)');
+        gGrad.addColorStop(1, 'rgba(199, 197, 188, 0.04)');
+        ctx.fillStyle = gGrad;
+        ctx.fill();
+        inSpan = false;
+      };
+
+      // 先填充山石体块晕染，再描浓淡变化的中锋枯笔地面线
+      for (let wx = startWX; wx <= endWX; wx += step) {
+        const smp = this.terrain.sample(wx, this.groundBaseY);
+        const sx = wx - this.camX;
+        const sy = smp.y - this.camY;
+        if (smp.isChasm) {
+          flushSpan(sx);
+        } else {
+          if (!inSpan) {
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            spanStartSX = sx;
+            inSpan = true;
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+        }
+      }
+      flushSpan(endWX - this.camX);
+
+      // 地面浓墨枯笔主轮廓线 + 青石板砖缝点缀
+      ctx.strokeStyle = fever ? PALETTE.INK_SCORCHED : PALETTE.INK_THICK;
+      ctx.lineWidth = 3.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      let drawingLine = false;
+      for (let wx = startWX; wx <= endWX; wx += step) {
+        const smp = this.terrain.sample(wx, this.groundBaseY);
+        const sx = wx - this.camX;
+        const sy = smp.y - this.camY;
+        if (smp.isChasm) {
+          drawingLine = false;
+        } else {
+          if (!drawingLine) {
+            ctx.moveTo(sx, sy);
+            drawingLine = true;
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+        }
+      }
+      ctx.stroke();
+
+      // 江南石拱桥桥体砌石、半圆拱洞与雕花望柱栏杆（严格对齐拱桥地形曲线）
+      for (let cIdx = firstChunk; cIdx <= lastChunk; cIdx++) {
+        const ch = this.terrain.getChunk(cIdx);
+        if (ch.type !== 'arch_bridge') continue;
+        const cx = ch.bridgeCenter - this.camX;
+        const springY = this.terrain.sample(ch.bridgeCenter - ch.bridgeHalfW, this.groundBaseY).y - this.camY + 8;
+
+        ctx.save();
+        // 桥腹青灰石体填充（上接拱桥路面曲线，下至水面起拱线）
+        ctx.fillStyle = 'rgba(140, 139, 132, 0.28)';
+        ctx.beginPath();
+        for (let u = -1; u <= 1.01; u += 0.08) {
+          const bx = ch.bridgeCenter + clamp(u, -1, 1) * ch.bridgeHalfW;
+          const by = this.terrain.sample(bx, this.groundBaseY).y - this.camY;
+          if (u === -1) ctx.moveTo(bx - this.camX, by);
+          else ctx.lineTo(bx - this.camX, by);
+        }
+        ctx.lineTo(cx + ch.bridgeHalfW, springY);
+        ctx.lineTo(cx - ch.bridgeHalfW, springY);
+        ctx.closePath();
+        ctx.fill();
+
+        // 桥下碧水涵洞与圆拱券石圈
+        const archR = 76;
+        ctx.fillStyle = rgbToCss(ts.waterTint, 0.30);
+        ctx.beginPath();
+        ctx.arc(cx, springY, archR, Math.PI, 0);
+        ctx.fill();
+
+        // 水中淡墨倒影半圆环
+        ctx.strokeStyle = rgbToCss(ts.waterTint, 0.25);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, springY + 2, archR * 0.96, 0, Math.PI);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.INK_THICK;
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.arc(cx, springY, archR, Math.PI, 0);
+        ctx.stroke();
+        ctx.strokeStyle = PALETTE.INK_LIGHT;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(cx, springY, archR + 7, Math.PI, 0);
+        ctx.stroke();
+
+        // 赭石古木桥栏望柱与顶帽
+        for (let u = -0.84; u <= 0.85; u += 0.28) {
+          const bx = ch.bridgeCenter + u * ch.bridgeHalfW;
+          const by = this.terrain.sample(bx, this.groundBaseY).y - this.camY;
+          const bsx = bx - this.camX;
+          ctx.strokeStyle = PALETTE.UMBER;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(bsx, by);
+          ctx.lineTo(bsx, by - 21);
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.INK_SCORCHED;
+          ctx.beginPath();
+          ctx.arc(bsx, by - 22, 2.4, 0, TAU);
+          ctx.fill();
+        }
+
+        // 桥顶连绵雕花栏板双线
+        ctx.strokeStyle = PALETTE.INK_HEAVY;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (let u = -0.88; u <= 0.89; u += 0.08) {
+          const bx = ch.bridgeCenter + u * ch.bridgeHalfW;
+          const by = this.terrain.sample(bx, this.groundBaseY).y - this.camY - 19;
+          if (u < -0.87) ctx.moveTo(bx - this.camX, by);
+          else ctx.lineTo(bx - this.camX, by);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 4. 绘制玩家手绘的「虚墨风桥 / 飞白气流」（包含正在落笔中的轨迹）
+      const drawWindStroke = (pts, alpha) => {
+        if (pts.length < 2) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // 底层花青淡墨晕气
+        ctx.strokeStyle = PALETTE.INDIGO;
+        ctx.lineWidth = 11;
+        ctx.globalAlpha = alpha * 0.24;
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x - this.camX, p.y - this.camY);
+          else ctx.lineTo(p.x - this.camX, p.y - this.camY);
+        });
+        ctx.stroke();
+
+        // 主笔焦墨飞白干笔丝缕（三条平行错落细锋模拟枯笔飞白！）
+        [-2.5, 0, 2.5].forEach((offsetY, k) => {
+          ctx.strokeStyle = k === 1 ? PALETTE.INK_SCORCHED : PALETTE.INK_HEAVY;
+          ctx.lineWidth = k === 1 ? 3.2 : 1.4;
+          ctx.globalAlpha = alpha * (k === 1 ? 0.86 : 0.55);
+          ctx.setLineDash(k === 1 ? [] : [18, 6, 7, 5]);
+          ctx.beginPath();
+          pts.forEach((p, idx) => {
+            if (idx === 0) ctx.moveTo(p.x - this.camX, p.y - this.camY + offsetY);
+            else ctx.lineTo(p.x - this.camX, p.y - this.camY + offsetY);
+          });
+          ctx.stroke();
+        });
+        ctx.restore();
+      };
+
+      for (const br of this.terrain.inkBridges) {
+        drawWindStroke(br.pts, clamp(br.life / 1.4, 0, 1));
+      }
+      if (this.paintGesture && this.paintGesture.pts.length >= 2) {
+        drawWindStroke(this.paintGesture.pts, 0.92);
+      }
+
+      // 5. 绘制悬吊古灯笼、树梢藏果树枝、休憩麻雀群
+      for (const pr of this.props) {
+        const sx = pr.wx - this.camX;
+        const sy = pr.wy - this.camY;
+        if (sx < -160 || sx > w + 160) continue;
+
+        ctx.save();
+        if (pr.type === 'lantern') {
+          ctx.strokeStyle = PALETTE.INK_HEAVY;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, sy - 22);
+          ctx.stroke();
+
+          ctx.translate(sx, sy - 22);
+          ctx.rotate(pr.swing * 0.14);
+          // 古风灯笼体（点亮后焕发暖黄与朱砂光晕）
+          if (pr.hit) {
+            const glow = ctx.createRadialGradient(0, 22, 4, 0, 22, 44);
+            glow.addColorStop(0, 'rgba(217, 164, 65, 0.55)');
+            glow.addColorStop(1, 'rgba(200, 62, 43, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 22, 44, 0, TAU);
+            ctx.fill();
+          }
+          ctx.fillStyle = pr.hit ? PALETTE.GAMBOGE : PALETTE.CINNABAR;
+          ctx.strokeStyle = PALETTE.INK_SCORCHED;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 20, 14, 17, 0, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.INK_SCORCHED;
+          ctx.fillRect(-9, 2, 18, 4);
+          ctx.fillRect(-8, 35, 16, 4);
+          // 灯穗
+          ctx.strokeStyle = PALETTE.CINNABAR;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 39);
+          ctx.lineTo(0, 52);
+          ctx.stroke();
+        } else if (pr.type === 'branch') {
+          // 宋画折枝斜倚老松/柿果树：虬曲S形盘根树干 + 泼墨叶冠 + 悬垂朱黄墨果
+          const rootWX = pr.wx - 92;
+          const rootSY = this.terrain.sample(rootWX, this.groundBaseY).y - this.camY + 3;
+          const rootSX = rootWX - this.camX;
+          const midX = rootSX + 26;
+          const midY = (rootSY + sy) * 0.52;
+
+          // 盘根与虬曲主干（底部宽阔抓地、中段S弯折、梢部苍劲瘦硬）
+          ctx.fillStyle = PALETTE.INK_THICK;
+          ctx.beginPath();
+          ctx.moveTo(rootSX - 16, rootSY);
+          ctx.quadraticCurveTo(rootSX - 4, rootSY - 32, midX - 18, midY);
+          ctx.quadraticCurveTo(midX - 28, sy + 12, sx - 16, sy - 10);
+          ctx.quadraticCurveTo(sx + 16, sy - 14, sx + 48, sy - 2);
+          ctx.lineTo(sx + 46, sy + 2);
+          ctx.quadraticCurveTo(sx + 14, sy - 6, sx - 14, sy - 2);
+          ctx.quadraticCurveTo(midX - 14, sy + 18, midX - 5, midY + 4);
+          ctx.quadraticCurveTo(rootSX + 8, rootSY - 26, rootSX + 14, rootSY);
+          ctx.closePath();
+          ctx.fill();
+
+          // 侧出副枝与树瘤飞白
+          ctx.strokeStyle = PALETTE.INK_THICK;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(midX - 14, midY - 6);
+          ctx.quadraticCurveTo(midX - 38, midY - 26, midX - 52, midY - 22);
+          ctx.moveTo(sx - 6, sy - 8);
+          ctx.quadraticCurveTo(sx + 12, sy - 26, sx + 32, sy - 24);
+          ctx.stroke();
+
+          // 多层次泼墨叶冠晕染
+          ctx.fillStyle = rgbToCss(ts.foliageTint, 0.28);
+          ctx.beginPath();
+          ctx.ellipse(sx + 4, sy - 16, 44, 15, 0.06, 0, TAU);
+          ctx.ellipse(sx + 24, sy - 24, 28, 12, -0.1, 0, TAU);
+          ctx.ellipse(midX - 42, midY - 24, 24, 10, -0.15, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = rgbToCss(ts.foliageTint, 0.18);
+          ctx.beginPath();
+          ctx.ellipse(sx - 12, sy - 8, 34, 13, 0.12, 0, TAU);
+          ctx.fill();
+
+          if (!pr.shaken) {
+            ctx.strokeStyle = PALETTE.INK_SCORCHED;
+            ctx.lineWidth = 1.4;
+            [[-8, 7], [24, 5]].forEach(([ox, oy]) => {
+              ctx.beginPath();
+              ctx.moveTo(sx + ox, sy - 3);
+              ctx.lineTo(sx + ox, sy + oy - 5);
+              ctx.stroke();
+              ctx.fillStyle = PALETTE.GAMBOGE;
+              ctx.beginPath();
+              ctx.arc(sx + ox, sy + oy, 6.0, 0, TAU);
+              ctx.fill();
+              ctx.stroke();
+              // 果蒂朱砂一点红
+              ctx.fillStyle = PALETTE.CINNABAR;
+              ctx.beginPath();
+              ctx.arc(sx + ox + 1.5, sy + oy - 1.5, 1.8, 0, TAU);
+              ctx.fill();
+            });
+          }
+        } else if (pr.type === 'sparrows') {
+          // 路边小麻雀群（鸣铃后扑棱惊飞）
+          ctx.fillStyle = PALETTE.UMBER;
+          ctx.strokeStyle = PALETTE.INK_SCORCHED;
+          for (const b of pr.birds) {
+            const bx = sx + b.ox;
+            const by = sy + b.oy - 5;
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 5.5, 4, -0.2, 0, TAU);
+            ctx.fill();
+            if (pr.startled) {
+              const wf = Math.sin(b.wingPhase) * 6;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(-2, -1);
+              ctx.lineTo(-7, -5 - wf);
+              ctx.moveTo(1, -1);
+              ctx.lineTo(6, -5 - wf);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 6. 绘制青石路障与倒伏枯竹
+      for (const ob of this.obstacles) {
+        const sx = ob.wx - this.camX;
+        const sy = ob.wy - this.camY;
+        if (sx < -80 || sx > w + 80) continue;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (ob.kind === 'stone') {
+          ctx.fillStyle = PALETTE.INK_HEAVY;
+          ctx.strokeStyle = PALETTE.INK_SCORCHED;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-20, 2);
+          ctx.lineTo(-15, -24);
+          ctx.lineTo(3, -30);
+          ctx.lineTo(19, -16);
+          ctx.lineTo(22, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // 石上朱砂警示苔点
+          ctx.fillStyle = PALETTE.CINNABAR;
+          ctx.beginPath();
+          ctx.arc(-2, -18, 2.5, 0, TAU);
+          ctx.fill();
+        } else {
+          // 倒伏枯竹桩
+          ctx.strokeStyle = PALETTE.UMBER;
+          ctx.lineWidth = 5.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-22, 0);
+          ctx.lineTo(18, -26);
+          ctx.moveTo(-14, -22);
+          ctx.lineTo(20, 0);
+          ctx.stroke();
+          ctx.strokeStyle = PALETTE.INK_SCORCHED;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-3, -13);
+          ctx.lineTo(1, -9);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 7. 绘制跃水墨鲤、稀世金鲤、朱砂花瓣与墨果
+      for (const k of this.kois) {
+        if (k.waiting) continue;
+        const sx = k.wx - this.camX;
+        const sy = k.wy - this.camY;
+        if (sx < -80 || sx > w + 80) continue;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(k.rot);
+        if (k.kind === 'petal') {
+          ctx.fillStyle = PALETTE.CINNABAR;
+          ctx.beginPath();
+          ctx.moveTo(0, -8);
+          ctx.quadraticCurveTo(8, -2, 0, 9);
+          ctx.quadraticCurveTo(-8, -2, 0, -8);
+          ctx.fill();
+        } else if (k.kind === 'fruit') {
+          ctx.fillStyle = PALETTE.GAMBOGE;
+          ctx.strokeStyle = PALETTE.INK_SCORCHED;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // 灵动摆尾的水墨锦鲤 / 金鲤
+          const isGold = k.kind === 'golden';
+          const wag = Math.sin(this.elapsedTime * 18 + k.wx) * 4.5;
+          ctx.fillStyle = isGold ? PALETTE.GAMBOGE : PALETTE.INK_THICK;
+          ctx.strokeStyle = isGold ? PALETTE.CINNABAR : PALETTE.INK_SCORCHED;
+          ctx.lineWidth = 1.8;
+
+          ctx.beginPath();
+          ctx.moveTo(15, 0);
+          ctx.quadraticCurveTo(4, -9, -12, wag * 0.3);
+          ctx.lineTo(-22, -8 + wag);
+          ctx.lineTo(-18, wag * 0.5);
+          ctx.lineTo(-22, 8 + wag);
+          ctx.lineTo(-12, 2 + wag * 0.3);
+          ctx.quadraticCurveTo(4, 9, 15, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          if (isGold) {
+            ctx.fillStyle = PALETTE.CINNABAR;
+            ctx.beginPath();
+            ctx.arc(3, -1, 3.2, 0, TAU);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#FAF6EE';
+          ctx.beginPath();
+          ctx.arc(9, -2, 1.7, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 颠簸时从喉囊滑稽飞出的逃逸小鲤鱼
+      for (const ff of this.flyingFish) {
+        ctx.save();
+        ctx.translate(ff.wx - this.camX, ff.wy - this.camY);
+        ctx.rotate(ff.rot);
+        ctx.globalAlpha = clamp(ff.life, 0, 1);
+        ctx.fillStyle = PALETTE.INK_HEAVY;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11, 5, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 8. 绘制斜掠而来的顽皮墨鸦
+      for (const crow of this.crows) {
+        const sx = crow.wx - this.camX;
+        const sy = crow.wy - this.camY;
+        if (sx < -80 || sx > w + 80) continue;
+
+        const wingY = Math.sin(crow.flap) * 15;
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (crow.fleeing) ctx.scale(-1, 1);
+        ctx.fillStyle = PALETTE.INK_SCORCHED;
+        // 鸦身与尾羽
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 15, 6.5, -0.1, 0, TAU);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(12, -1);
+        ctx.lineTo(24, -5);
+        ctx.lineTo(22, 4);
+        ctx.closePath();
+        ctx.fill();
+        // 尖喙与朱砂黠目
+        ctx.beginPath();
+        ctx.moveTo(-13, -1);
+        ctx.lineTo(-23, 1);
+        ctx.lineTo(-13, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = PALETTE.CINNABAR;
+        ctx.beginPath();
+        ctx.arc(-10, -1.5, 1.7, 0, TAU);
+        ctx.fill();
+        // 拍打双翼水墨笔触
+        ctx.strokeStyle = PALETTE.INK_SCORCHED;
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-2, -2);
+        ctx.quadraticCurveTo(4, -14 - wingY, 13, -10 - wingY * 1.2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 9. 绘制喷出的「破障墨球」
+      for (const orb of this.inkOrbs) {
+        const sx = orb.wx - this.camX;
+        const sy = orb.wy - this.camY;
+        ctx.save();
+        ctx.fillStyle = PALETTE.INK_SCORCHED;
+        ctx.beginPath();
+        ctx.arc(sx, sy, orb.r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.INK_HEAVY;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(sx - 6, sy);
+        ctx.lineTo(sx - 24, sy + 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // 启动《墨鹈独行录》主画卷
+  window.addEventListener('DOMContentLoaded', () => {
+    window.__inkPelicanGame = new GameController();
+  });
+})();
+</script>
+</body>
+</html>
